@@ -70,6 +70,11 @@ export function createPrSync({
     return new Map(items.map((item) => [prKey(item), item]));
   }
 
+  // One search at a time: GitHub asks for requests in turn, not at once, to stay clear of its rate limits.
+  async function refreshLists(names) {
+    for (const name of names) await refreshList(name);
+  }
+
   async function refreshList(name) {
     try {
       lists[name] = await search(SEARCHES[name]);
@@ -114,7 +119,7 @@ export function createPrSync({
 
   async function refreshAll() {
     const names = Object.keys(SEARCHES);
-    await Promise.all(names.map(refreshList));
+    await refreshLists(names);
     reconcile();
     const items = [...tracked()];
     await mapLimit(items, PR_CONCURRENCY, ([key, item]) => refreshEntry(key, item));
@@ -146,7 +151,7 @@ export function createPrSync({
       const isDue = (name, ms) => t - listFetchedAt[name] >= Math.min(ms * factor, freshWithin);
       const dueLists = ['authored', 'direct'].filter((name) => isDue(name, PACE.searchMs));
       if (isDue('team', PACE.teamSearchMs)) dueLists.push('team');
-      await Promise.all(dueLists.map(refreshList));
+      await refreshLists(dueLists);
       const changed = reconcile();
       const changedKeys = new Set(changed.map(([key]) => key));
       const items = tracked();

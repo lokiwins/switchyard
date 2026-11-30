@@ -1,4 +1,5 @@
-import { mapLimit, run } from './exec.js';
+import { mapLimit } from './exec.js';
+import { gh } from './gh.js';
 import { DEFAULT_SETTINGS } from './settings.js';
 
 const GH_CONCURRENCY = 4;
@@ -165,7 +166,7 @@ async function queryBranchPrs(requests, runGh) {
  * be read (renamed, no access) only loses its own PRs.
  * @returns {Promise<{ byRepo: Record<string, object[]>, errors: { source: string, message: string }[] }>}
  */
-export async function fetchBranchPrs(requests, { runGh = (args) => run('gh', args) } = {}) {
+export async function fetchBranchPrs(requests, { runGh = gh } = {}) {
   const results = await mapLimit(chunkRequests(requests), GH_CONCURRENCY, async (chunk) => {
     try {
       return { byRepo: await queryBranchPrs(chunk, runGh), errors: [] };
@@ -180,11 +181,11 @@ export async function fetchBranchPrs(requests, { runGh = (args) => run('gh', arg
 
 /** The login of the authenticated gh user. */
 export async function fetchViewerLogin() {
-  return (await run('gh', ['api', 'user', '--jq', '.login'])).trim();
+  return (await gh(['api', 'user', '--jq', '.login'])).trim();
 }
 
 async function fetchPrDetail({ repo, number }, ciSettings) {
-  const detail = JSON.parse(await run('gh', ['pr', 'view', String(number), '--repo', repo, '--json', DETAIL_FIELDS]));
+  const detail = JSON.parse(await gh(['pr', 'view', String(number), '--repo', repo, '--json', DETAIL_FIELDS]));
   return { checks: summarizeChecks(detail.statusCheckRollup, ciSettings), mergeStateStatus: detail.mergeStateStatus };
 }
 
@@ -195,14 +196,14 @@ export function fetchPrDetails(refs, ciSettings = DEFAULT_SETTINGS.ci) {
 
 /** Run `gh search prs` with extra qualifiers or flags; always open PRs. */
 export async function searchOpenPrs(args) {
-  return JSON.parse(await run('gh', [
+  return JSON.parse(await gh([
     'search', 'prs', ...args, '--state=open', '--limit', SEARCH_LIMIT, '--json', SEARCH_FIELDS,
   ]));
 }
 
 /** Everything the PR page shows for one PR, with checks and reviews summarized. */
 export async function fetchPrFull({ repo, number }, ciSettings = DEFAULT_SETTINGS.ci) {
-  const pr = JSON.parse(await run('gh', ['pr', 'view', String(number), '--repo', repo, '--json', FULL_FIELDS]));
+  const pr = JSON.parse(await gh(['pr', 'view', String(number), '--repo', repo, '--json', FULL_FIELDS]));
   const { statusCheckRollup, latestReviews, reviewRequests, ...rest } = pr;
   return {
     ...rest,
@@ -216,12 +217,12 @@ const REVIEW_FIELDS = 'number,title,body,url,state,author,baseRefName,headRefNam
 
 /** What a PR review agent is told about the PR (see pr-review.js): its title, description, branches and files. */
 export async function fetchPrForReview({ repo, number }) {
-  return JSON.parse(await run('gh', ['pr', 'view', String(number), '--repo', repo, '--json', REVIEW_FIELDS]));
+  return JSON.parse(await gh(['pr', 'view', String(number), '--repo', repo, '--json', REVIEW_FIELDS]));
 }
 
 /** A PR's state: OPEN, MERGED or CLOSED. */
 export async function fetchPrState({ repo, number }) {
-  return JSON.parse(await run('gh', ['pr', 'view', String(number), '--repo', repo, '--json', 'state'])).state;
+  return JSON.parse(await gh(['pr', 'view', String(number), '--repo', repo, '--json', 'state'])).state;
 }
 
 const withoutBotSuffix = (login) => login.replace(/\[bot\]$/i, '').toLowerCase();
@@ -233,7 +234,7 @@ export function isCopilotLogin(login, reviewer = DEFAULT_SETTINGS.github.copilot
 
 /** Ask Copilot to (re-)review a pull request. */
 export async function requestCopilotReview({ repo, number }, reviewer = DEFAULT_SETTINGS.github.copilotReviewer) {
-  await run('gh', [
+  await gh([
     'api', '--method', 'POST', `repos/${repo}/pulls/${number}/requested_reviewers`,
     '-f', `reviewers[]=${reviewer}`,
   ]);

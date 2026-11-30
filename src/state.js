@@ -1,5 +1,6 @@
 import { watch as fsWatch } from 'node:fs';
-import { mapLimit, run } from './exec.js';
+import { mapLimit } from './exec.js';
+import { gh } from './gh.js';
 import { discoverRepos, getRemoteUrl, listWorktrees } from './git.js';
 import { fetchBranchPrs, fetchPrDetails, parseGithubRemote } from './github.js';
 import { DEFAULT_SETTINGS } from './settings.js';
@@ -133,7 +134,7 @@ export function createStateService({
   /** Your open PRs: from the PR sync once it has loaded, otherwise one search. */
   async function fetchMyOpenPrs(scan, sync) {
     if (sync?.loaded) return sync.authored;
-    return fromGithub('my-open-prs', PR_TTL_MS, async () => JSON.parse(await run('gh', [
+    return fromGithub('my-open-prs', PR_TTL_MS, async () => JSON.parse(await gh([
       'search', 'prs', '--author=@me', '--state=open', '--limit', '100',
       '--json', 'number,title,url,isDraft,updatedAt,repository',
     ])), { ...scan, fallback: [] });
