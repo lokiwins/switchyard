@@ -1,6 +1,6 @@
 import { ActionError } from './errors.js';
 import { createSwrCache } from './cache.js';
-import { run } from './exec.js';
+import { gh as sharedGh } from './gh.js';
 
 /*
  * GitHub issues for the Tasks page, through gh and your gh login: the open
@@ -50,7 +50,7 @@ export function repoChoices(tasks, localRepos, chosen) {
  * @param {{ runGh?: (args: string[]) => Promise<string>, now?: () => number, issueRepos?: () => string[] }} deps
  * `issueRepos` gives the repos chosen in Settings now, so a change there applies at once.
  */
-export function createGithubIssues({ runGh = (args) => run('gh', args), now = Date.now, issueRepos = () => [] } = {}) {
+export function createGithubIssues({ runGh = sharedGh, now = Date.now, issueRepos = () => [] } = {}) {
   // Answers from the last good look at once and asks gh again in the background once it's old.
   // A failure is never kept: the next look asks gh again.
   const cache = createSwrCache({ now });

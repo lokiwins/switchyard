@@ -291,3 +291,24 @@ test('a burst of changes builds the page once, then once more for the changes ma
   assert.equal(reads, 2);
   assert.equal(pages.length, 2);
 });
+
+test('the searches go to GitHub one at a time, as GitHub asks', async () => {
+  const { github } = fakeGithub();
+  let out = 0;
+  let most = 0;
+  const search = async (args) => {
+    out += 1;
+    most = Math.max(most, out);
+    await new Promise((resolve) => setImmediate(resolve));
+    out -= 1;
+    return github.search(args);
+  };
+  const time = clock();
+  const sync = createPrSync({ ...github, search, now: time.now });
+
+  await sync.ensureLoaded();
+  time.advance(PACE.teamSearchMs);
+  await sync.tick();
+
+  assert.equal(most, 1);
+});
