@@ -1,4 +1,5 @@
 import { run } from './exec.js';
+import { createGhUsage } from './gh-usage.js';
 
 /*
  * Every call switchyard makes to GitHub goes through gh(). When GitHub answers
@@ -14,20 +15,30 @@ const RATE_LIMITED = /rate limit/i;
 const clockTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const pausedError = (until) => new Error(`GitHub's rate limit: switchyard tries again at ${clockTime(until)}`);
 
-/** A gh runner that holds back while GitHub has asked to slow down. */
-export function createGh({ exec = (args) => run('gh', args), now = Date.now } = {}) {
+/** A gh runner that holds back while GitHub has asked to slow down, and logs each call in `usage` (see gh-usage.js). */
+export function createGh({ exec = (args) => run('gh', args), now = Date.now, usage = null } = {}) {
   let pausedUntil = 0;
   let pauseMs = 0;
   const paused = () => now() < pausedUntil;
 
   return async function gh(args) {
-    if (paused()) throw pausedError(pausedUntil);
+    const startedAt = now();
+    const log = (outcome) => usage?.record(args, { startedAt, ms: now() - startedAt, outcome });
+    if (paused()) {
+      log('held');
+      throw pausedError(pausedUntil);
+    }
     try {
       const output = await exec(args);
+      log('ok');
       if (!paused()) pauseMs = 0;
       return output;
     } catch (error) {
-      if (!RATE_LIMITED.test(error.message)) throw error;
+      if (!RATE_LIMITED.test(error.message)) {
+        log('failed');
+        throw error;
+      }
+      log('limited');
       // Calls that were already out when the limit hit add no further wait.
       if (!paused()) {
         pauseMs = Math.min(pauseMs ? pauseMs * 2 : FIRST_PAUSE_MS, MAX_PAUSE_MS);
@@ -38,5 +49,8 @@ export function createGh({ exec = (args) => run('gh', args), now = Date.now } = 
   };
 }
 
+/** The log of the server's calls to GitHub, for GET /api/github/usage. */
+export const ghUsage = createGhUsage();
+
 /** The one gh runner the server shares, so a limit hit anywhere holds back every caller. */
-export const gh = createGh();
+export const gh = createGh({ usage: ghUsage });
