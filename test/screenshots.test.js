@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildBranchPrQuery } from '../src/github.js';
+import { buildBranchPrQuery, buildPrListsQuery } from '../src/github.js';
 import { respond } from '../scripts/screenshots/fake-gh.mjs';
 import { COMMENT_MARKER, classify, prComment, releaseAssetName, releaseSection } from '../scripts/screenshots/report.mjs';
 
@@ -24,6 +24,16 @@ test('fake gh answers a batched branch query by repo and branch, as switchyard s
   const { data } = JSON.parse(respond(args, fixture));
   assert.deepEqual(data.r0.b0.nodes.map((p) => p.number), [1]);
   assert.deepEqual(data.r0.b1.nodes, []);
+});
+
+test('fake gh answers the PR lists query as switchyard sends it', () => {
+  const { query, variables } = buildPrListsQuery(['authored', 'direct', 'team']);
+  const args = ['api', 'graphql', '-f', `query=${query}`, ...Object.entries(variables).flatMap(([k, v]) => ['-f', `${k}=${v}`])];
+  const { data } = JSON.parse(respond(args, fixture));
+  assert.deepEqual(data.authored.nodes.map((p) => p.number), [1]);
+  assert.deepEqual(data.direct.nodes.map((p) => p.number), [3]);
+  assert.deepEqual(data.team.nodes.map((p) => p.number), [3, 4]);
+  assert.deepEqual(data.authored.nodes[0].comments, { totalCount: 0 });
 });
 
 test('fake gh searches open PRs by author and review request, returning only the asked fields', () => {

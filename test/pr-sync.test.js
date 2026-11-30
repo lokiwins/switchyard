@@ -9,15 +9,18 @@ const running = { state: 'pending', pending: 2, passing: 1, failing: 0 };
 const settled = { state: 'passing', pending: 0, passing: 3, failing: 0 };
 
 function fakeGithub({ authored = [item(1), item(2)], details = { 1: pr(1, running), 2: pr(2, settled) } } = {}) {
-  const calls = { search: 0, full: [] };
+  // search: how many lists were searched; requests: how many times GitHub was asked for them.
+  const calls = { search: 0, requests: 0, full: [] };
   const github = {
     lists: { authored, direct: [], team: [] },
     details,
     failing: new Set(),
-    search: async (args) => {
-      calls.search += 1;
-      if (args[0] === '--author=@me') return github.lists.authored;
-      return args[0] === 'user-review-requested:@me' ? github.lists.direct : github.lists.team;
+    searchFails: null,
+    searchLists: async (names) => {
+      calls.requests += 1;
+      calls.search += names.length;
+      if (github.searchFails) throw new Error(github.searchFails);
+      return Object.fromEntries(names.map((name) => [name, github.lists[name]]));
     },
     fetchFull: async ({ number }) => {
       calls.full.push(number);
@@ -292,23 +295,33 @@ test('a burst of changes builds the page once, then once more for the changes ma
   assert.equal(pages.length, 2);
 });
 
-test('the searches go to GitHub one at a time, as GitHub asks', async () => {
-  const { github } = fakeGithub();
-  let out = 0;
-  let most = 0;
-  const search = async (args) => {
-    out += 1;
-    most = Math.max(most, out);
-    await new Promise((resolve) => setImmediate(resolve));
-    out -= 1;
-    return github.search(args);
-  };
+test('the lists that are due go to GitHub in one request', async () => {
+  const { github, calls } = fakeGithub();
   const time = clock();
-  const sync = createPrSync({ ...github, search, now: time.now });
+  const sync = createPrSync({ ...github, now: time.now });
 
   await sync.ensureLoaded();
+  assert.deepEqual([calls.requests, calls.search], [1, 3]);
+
+  time.advance(PACE.searchMs);
+  await sync.tick();
+  assert.deepEqual([calls.requests, calls.search], [2, 5], 'team requests are not due yet');
+});
+
+test('a failed search keeps the last lists and shows one error, gone once a search works', async () => {
+  const { github } = fakeGithub();
+  const time = clock();
+  const sync = createPrSync({ ...github, now: time.now });
+  await sync.ensureLoaded();
+
+  github.searchFails = 'HTTP 502';
   time.advance(PACE.teamSearchMs);
   await sync.tick();
+  assert.deepEqual(sync.snapshot().errors, [{ source: 'github', message: 'search: HTTP 502' }]);
+  assert.equal(sync.snapshot().authored.length, 2);
 
-  assert.equal(most, 1);
+  github.searchFails = null;
+  time.advance(PACE.searchMs);
+  await sync.tick();
+  assert.deepEqual(sync.snapshot().errors, []);
 });

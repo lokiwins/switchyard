@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  buildBranchPrQuery, fetchBranchPrs, isCopilotLogin, parseGithubRemote, summarizeChecks, summarizeReviews,
+  buildBranchPrQuery, fetchBranchPrs, isCopilotLogin, searchPrLists, parseGithubRemote, summarizeChecks, summarizeReviews,
 } from '../src/github.js';
 
 test('parseGithubRemote handles ssh and https remotes', () => {
@@ -149,4 +149,31 @@ test('fetchBranchPrs splits very large batches', async () => {
   let calls = 0;
   await fetchBranchPrs(many, { runGh: async () => { calls += 1; return JSON.stringify({ data: {} }); } });
   assert.equal(calls, 2);
+});
+
+test('searchPrLists asks for every due PR list in one GraphQL query', async () => {
+  const calls = [];
+  const node = { number: 4, title: 'Fix', url: 'https://x/4', isDraft: false, updatedAt: 't', repository: { nameWithOwner: 'acme/app' }, author: { login: 'sam' }, comments: { totalCount: 2 } };
+  const lists = await searchPrLists(['authored', 'team'], {
+    runGh: async (args) => {
+      calls.push(args);
+      return JSON.stringify({ data: { authored: { nodes: [node, {}] }, team: { nodes: [] } } });
+    },
+  });
+
+  assert.equal(calls.length, 1);
+  const [args] = calls;
+  assert.deepEqual(args.slice(0, 2), ['api', 'graphql']);
+  const query = args.find((arg) => arg.startsWith('query='));
+  assert.match(query, /authored: search\(query: \$authored, type: ISSUE, first: 100\)/);
+  assert.match(query, /team: search\(query: \$team/);
+  assert.doesNotMatch(query, /direct/);
+  assert.ok(args.includes('authored=is:pr is:open author:@me'));
+  assert.ok(args.includes('team=is:pr is:open review-requested:@me'));
+  const { comments, ...rest } = node;
+  assert.deepEqual(lists, { authored: [{ ...rest, commentsCount: 2 }], team: [] }, 'shaped as gh search prs gives them; non-PR nodes dropped');
+});
+
+test('searchPrLists refuses a list it does not know', async () => {
+  await assert.rejects(searchPrLists(['authored', 'everything'], { runGh: async () => '{}' }), /everything/);
 });
