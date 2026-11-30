@@ -19,6 +19,7 @@ import { HOOK_PATH, isHookInstalled, readClaudeSettings } from './claude-hook.js
 import { EVENTS_PATH, createSessionEvents, createSessionSettings } from './session-events.js';
 import { CSP, newStyleNonce, withStyleNonce } from './csp.js';
 import { ActionError } from './errors.js';
+import { ghUsage } from './gh.js';
 import { buildLocalIndex, createPrService } from './prs.js';
 import { resolveTerminalApp } from './settings.js';
 import { createSessionRemoval } from './session-removal.js';
@@ -544,6 +545,9 @@ function createHandler(services) {
       if (url.pathname === '/api/approvals/detail') return await sendApprovalDetail(res, url, services);
       if (url.pathname === '/api/settings') {
         return sendJson(res, 200, { success: true, data: { ...services.settingsService.view(), nav: await navFor(services) } });
+      }
+      if (url.pathname === '/api/github/usage') {
+        return sendJson(res, 200, { success: true, data: ghUsage.summary() });
       }
       if (url.pathname === '/api/settings/github-repos') {
         return sendJson(res, 200, { success: true, data: await githubRepoChoices(services) });
