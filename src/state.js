@@ -1,8 +1,7 @@
 import { watch as fsWatch } from 'node:fs';
 import { mapLimit } from './exec.js';
-import { gh } from './gh.js';
 import { discoverRepos, getRemoteUrl, listWorktrees } from './git.js';
-import { fetchBranchPrs, fetchPrDetails, parseGithubRemote } from './github.js';
+import { fetchBranchPrs, fetchPrDetails, parseGithubRemote, searchPrLists } from './github.js';
 import { DEFAULT_SETTINGS } from './settings.js';
 import { isHidden } from './session-removal.js';
 import { createStatusTracker } from './status-tracker.js';
@@ -114,7 +113,7 @@ function latestOf(...timestamps) {
 export function createStateService({
   config, agents, cache,
   statusTracker = createStatusTracker(),
-  github = { fetchBranchPrs, fetchPrDetails },
+  github = { fetchBranchPrs, fetchPrDetails, searchPrLists },
   prSnapshot = () => null,
   watchRoot = (dir, listener) => fsWatch(dir, { persistent: false }, listener),
   now = Date.now,
@@ -134,10 +133,7 @@ export function createStateService({
   /** Your open PRs: from the PR sync once it has loaded, otherwise one search. */
   async function fetchMyOpenPrs(scan, sync) {
     if (sync?.loaded) return sync.authored;
-    return fromGithub('my-open-prs', PR_TTL_MS, async () => JSON.parse(await gh([
-      'search', 'prs', '--author=@me', '--state=open', '--limit', '100',
-      '--json', 'number,title,url,isDraft,updatedAt,repository',
-    ])), { ...scan, fallback: [] });
+    return fromGithub('my-open-prs', PR_TTL_MS, async () => (await github.searchPrLists(['authored'])).authored, { ...scan, fallback: [] });
   }
 
   /**

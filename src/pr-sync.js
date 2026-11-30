@@ -1,12 +1,12 @@
 import { mapLimit } from './exec.js';
-import { fetchPrFull, searchOpenPrs } from './github.js';
+import { fetchPrFull, searchPrLists } from './github.js';
 import { DEFAULT_SETTINGS } from './settings.js';
 
 /**
  * How often to ask GitHub, when the PR page is open. PRs with checks still
  * running change often; settled PRs rarely do, and when one does (a push, a
  * review, a comment) the list's search shows it updated, so it's fetched then.
- * GitHub allows 30 searches a minute; these use under 10. When only a header
+ * The lists that are due come in one GraphQL request. When only a header
  * badge is watching everything runs BACKGROUND_FACTOR times slower, and
  * nothing is fetched while no page is open at all.
  */
@@ -22,11 +22,7 @@ export const RETURN_FRESH_MS = 15_000;
 export const BACKGROUND_FACTOR = 3;
 const PR_CONCURRENCY = 4;
 
-const SEARCHES = {
-  authored: ['--author=@me'],
-  direct: ['user-review-requested:@me'],
-  team: ['--review-requested=@me'],
-};
+const LIST_NAMES = ['authored', 'direct', 'team'];
 
 const prKey = (item) => `${item.repository.nameWithOwner}#${item.number}`;
 
@@ -50,7 +46,7 @@ export function duePrKeys(entries, now, { pace = PACE, factor = 1, freshWithin =
  */
 export function createPrSync({
   settings = DEFAULT_SETTINGS,
-  search = searchOpenPrs,
+  searchLists = searchPrLists,
   fetchFull = (ref) => fetchPrFull(ref, settings.ci),
   now = Date.now,
   onUpdate = () => {},
@@ -70,19 +66,17 @@ export function createPrSync({
     return new Map(items.map((item) => [prKey(item), item]));
   }
 
-  // One search at a time: GitHub asks for requests in turn, not at once, to stay clear of its rate limits.
+  // Every list that's due, in one request: fewer requests keep clear of GitHub's rate limits.
   async function refreshLists(names) {
-    for (const name of names) await refreshList(name);
-  }
-
-  async function refreshList(name) {
+    if (names.length === 0) return;
     try {
-      lists[name] = await search(SEARCHES[name]);
-      errors.delete(`search:${name}`);
+      const found = await searchLists(names);
+      names.forEach((name) => { lists[name] = found[name]; });
+      errors.delete('search');
     } catch (error) {
-      errors.set(`search:${name}`, error.message);
+      errors.set('search', error.message);
     } finally {
-      listFetchedAt[name] = now();
+      names.forEach((name) => { listFetchedAt[name] = now(); });
     }
   }
 
@@ -118,7 +112,7 @@ export function createPrSync({
   }
 
   async function refreshAll() {
-    const names = Object.keys(SEARCHES);
+    const names = LIST_NAMES;
     await refreshLists(names);
     reconcile();
     const items = [...tracked()];

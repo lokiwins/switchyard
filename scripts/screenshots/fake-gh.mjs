@@ -48,6 +48,16 @@ function searchPrs(args, prs, viewer) {
   return open;
 }
 
+const LIST_QUALIFIERS = { authored: '--author=@me', direct: 'user-review-requested:@me', team: '--review-requested=@me' };
+
+/** The data of the PR lists query (see searchPrLists): each list asked for, as GraphQL gives its PRs. */
+function prLists(args, prs, viewer) {
+  const fields = fieldValues(args);
+  const names = Object.keys(LIST_QUALIFIERS).filter((name) => name in fields);
+  const asGraphql = ({ commentsCount, ...pr }) => ({ ...pr, comments: { totalCount: commentsCount ?? 0 } });
+  return { data: Object.fromEntries(names.map((name) => [name, { nodes: searchPrs([LIST_QUALIFIERS[name]], prs, viewer).map(asGraphql) }])) };
+}
+
 const flag = (args, name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 
 /** `gh pr list` for one repo, which releases before the batched branch query used. */
@@ -67,7 +77,10 @@ function listPrs(args, prs, viewer) {
 export function respond(args, { viewer, prs, issues }) {
   const [command, sub] = args;
   if (command === 'api' && sub === 'user') return `${viewer}\n`;
-  if (command === 'api' && sub === 'graphql') return JSON.stringify(branchPrs(args, prs));
+  if (command === 'api' && sub === 'graphql') {
+    const isListQuery = Object.keys(LIST_QUALIFIERS).some((name) => name in fieldValues(args));
+    return JSON.stringify(isListQuery ? prLists(args, prs, viewer) : branchPrs(args, prs));
+  }
   if (command === 'api' && args.includes('--method')) return '{}';
   if (command === 'search' && sub === 'prs') {
     return JSON.stringify(searchPrs(args, prs, viewer).map((pr) => pick(pr, jsonFields(args))));

@@ -12,8 +12,7 @@ const FULL_FIELDS = [
   'reviewDecision', 'mergeStateStatus', 'mergeable', 'statusCheckRollup', 'latestReviews', 'reviewRequests',
   'additions', 'deletions', 'changedFiles',
 ].join(',');
-const SEARCH_FIELDS = 'number,title,url,isDraft,updatedAt,repository,author,commentsCount';
-const SEARCH_LIMIT = '100';
+const SEARCH_LIMIT = 100;
 
 const FAILING_CONCLUSIONS = new Set(['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE']);
 const FAILING_STATES = new Set(['FAILURE', 'ERROR']);
@@ -194,10 +193,35 @@ export function fetchPrDetails(refs, ciSettings = DEFAULT_SETTINGS.ci) {
   return mapLimit(refs, GH_CONCURRENCY, (ref) => fetchPrDetail(ref, ciSettings).catch(() => null));
 }
 
-/** Run `gh search prs` with extra qualifiers or flags; always open PRs. */
-export async function searchOpenPrs(args) {
-  return JSON.parse(await gh([
-    'search', 'prs', ...args, '--state=open', '--limit', SEARCH_LIMIT, '--json', SEARCH_FIELDS,
+// The PR page's lists of open PRs, as GitHub search queries.
+const PR_LISTS = Object.freeze({
+  authored: 'is:pr is:open author:@me',
+  direct: 'is:pr is:open user-review-requested:@me',
+  team: 'is:pr is:open review-requested:@me',
+});
+const LIST_PR_FIELDS = 'number title url isDraft updatedAt repository { nameWithOwner } author { login } comments { totalCount }';
+
+/** One GraphQL query searching each of `names` (keys of PR_LISTS), each under its own name. */
+export function buildPrListsQuery(names) {
+  const unknown = names.find((name) => !Object.hasOwn(PR_LISTS, name));
+  if (unknown) throw new Error(`Unknown PR list: ${unknown}`);
+  const params = names.map((name) => `$${name}: String!`).join(', ');
+  const searches = names.map((name) => `${name}: search(query: $${name}, type: ISSUE, first: ${SEARCH_LIMIT}) { nodes { ...listPr } }`);
+  const query = `query(${params}) { ${searches.join(' ')} } fragment listPr on PullRequest { ${LIST_PR_FIELDS} }`;
+  return { query, variables: Object.fromEntries(names.map((name) => [name, PR_LISTS[name]])) };
+}
+
+/**
+ * The open PRs in each of `names` (authored, direct, team), in one request
+ * rather than a search each, shaped as `gh search prs` gives them.
+ */
+export async function searchPrLists(names, { runGh = gh } = {}) {
+  const { query, variables } = buildPrListsQuery(names);
+  const args = ['api', 'graphql', '-f', `query=${query}`, ...Object.entries(variables).flatMap(([key, value]) => ['-f', `${key}=${value}`])];
+  const { data } = JSON.parse(await runGh(args));
+  return Object.fromEntries(names.map((name) => [
+    name,
+    (data?.[name]?.nodes ?? []).filter((node) => node.number).map(({ comments, ...pr }) => ({ ...pr, commentsCount: comments?.totalCount ?? 0 })),
   ]));
 }
 
