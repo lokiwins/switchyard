@@ -2,6 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writePrivateFile as writePrivate } from './json-store.js';
+import { taskFilesIn } from './task-files.js';
 import { TASK_ID } from './task-hub.js';
 
 /*
@@ -79,6 +80,9 @@ export function createLeadAccess({ dir, port, withHooks = (settings) => settings
 
   return {
     tokenFor,
+
+    /** The leads' files (see task-files.js): removed when their task closes. */
+    files: taskFilesIn(join(dir, LEADS_DIR)),
 
     /** The task id an Authorization header's token leads, or null when it's missing or not one this switchyard signed. */
     async leadFrom(header) {
