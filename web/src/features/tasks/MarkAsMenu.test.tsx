@@ -16,7 +16,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const CONTEXT: RowContext = { now: Date.parse('2026-11-20T12:00:00Z'), caps: { tmux: true } as Capabilities, repos: [{ name: 'shop', mainPath: '/code/shop' }], approvals: [] };
+const CONTEXT: RowContext = { today: Date.parse('2026-11-20T12:00:00Z'), caps: { tmux: true } as Capabilities, repos: [{ name: 'shop', mainPath: '/code/shop' }], approvals: [] };
 
 const SESSION = {
   sessionId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', pid: 42, cwd: '/code/shop-sy-abc123', status: 'idle', statusUpdatedAt: 0, kind: 'interactive',

@@ -6,7 +6,7 @@ import { Panel } from '../../components/Panel';
 import { RefreshButton } from '../../components/RefreshButton';
 import { SearchBox } from '../../components/SearchBox';
 import { TopBar, TopBarStatus } from '../../components/TopBar';
-import { useNow } from '../../lib/time';
+import { useToday } from '../../lib/time';
 import { toast } from '../../stores/toast';
 import { taskActions, createTask } from './actions';
 import { refreshTasks, TASKS_KEY, useHubTasks, useTaskTools } from './api';
@@ -40,7 +40,7 @@ function useOpenFromLink(data: HubData | undefined) {
 function TaskList({ data, query }: { data: HubData; query: string }) {
   const creating = useTasksUi((s) => s.creating);
   const closing = useTasksUi((s) => s.closing);
-  const now = useNow();
+  const today = useToday();
   const shown = data.tasks.filter((task) => matchesHubTask(task, query));
   if (shown.length === 0) {
     return <Empty>{data.tasks.length ? `No tasks match “${query}”.` : EMPTY_TEXT}</Empty>;
@@ -52,8 +52,8 @@ function TaskList({ data, query }: { data: HubData; query: string }) {
     ...(creating[task.id] ? { creating: true } : {}),
     ...(closing[task.id] ? { closing: closing[task.id] } : {}),
   }));
-  const groups = groupTasks(tasks, now, data.taskStarts);
-  return <TaskGroups groups={groups} searching={Boolean(query)} context={{ now, caps: data.capabilities, repos: data.repos, approvals: data.approvals }} />;
+  const groups = groupTasks(tasks, today, data.taskStarts);
+  return <TaskGroups groups={groups} searching={Boolean(query)} context={{ today, caps: data.capabilities, repos: data.repos, approvals: data.approvals }} />;
 }
 
 export function TasksPage() {

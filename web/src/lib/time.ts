@@ -41,5 +41,14 @@ function subscribe(listener: () => void) {
 /** The time, as of the clock's last tick. */
 export const useNow = (): number => useSyncExternalStore(subscribe, () => now, () => now);
 
+/** Midnight, local time, of the day `at` falls in. */
+export const startOfDay = (at: number): number => new Date(at).setHours(0, 0, 0, 0);
+
+/**
+ * Today (its midnight), from the same clock: for what changes by the day, such as a due date's
+ * label, so it draws again once a day rather than at every tick.
+ */
+export const useToday = (): number => useSyncExternalStore(subscribe, () => startOfDay(now), () => startOfDay(now));
+
 /** Whether a time-based alert's moment has come; it's shown only from `showAt` on. */
 export const isDue = (showAt: number | null | undefined, at: number): boolean => Boolean(showAt) && at >= Number(showAt);
