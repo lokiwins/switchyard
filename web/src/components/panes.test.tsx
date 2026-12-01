@@ -5,6 +5,7 @@ import { Dialog, PaneHeader } from './Dialog';
 import { Markdown } from './Markdown';
 import { paneButtonClass, paneInputClass } from './pane-classes';
 import { ResizeHandle } from './ResizeHandle';
+import { stubModalDialogs } from '../test-support/dialogs';
 
 /*
  * The glass panes and the Markdown in them carry their own look as utilities.
@@ -20,8 +21,7 @@ const classes = (el: Element | null) => (el?.getAttribute('class') ?? '').split(
 
 beforeAll(() => {
   // jsdom has no modal dialogs or pointer capture.
-  HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) { this.setAttribute('open', ''); };
-  HTMLDialogElement.prototype.close ??= function close(this: HTMLDialogElement) { this.removeAttribute('open'); };
+  stubModalDialogs();
   let captured: number | null = null;
   Element.prototype.setPointerCapture = function set(id: number) { captured = id; };
   Element.prototype.hasPointerCapture = function has(id: number) { return captured === id; };

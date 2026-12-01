@@ -1,26 +1,11 @@
 import { expect, test } from 'vitest';
 import { editableSettings } from '../../../../src/settings-file.js';
 import { editsFromFields as toEdits, FIELD_NAMES, fieldsFromValues, type Fields } from './form';
+import { VALUES } from '../../test-support/settings';
 
 /** Settings as nested objects, as the form sends them; read here a level or two in. */
 interface Tree { [key: string]: Tree }
 const editsFromFields = (fields: Fields) => toEdits(fields) as unknown as Tree;
-
-const VALUES = {
-  roots: ['~/work', '~/code'],
-  appearance: { theme: 'signal', mode: 'system', terminal: 'nord' },
-  terminal: { app: 'iTerm' },
-  editor: { urlScheme: 'cursor' },
-  agents: { parkedAfterHours: 24, endedHistoryDays: 7, interruptedAttentionDays: 3, maxRunning: 6, stuckAfterMinutes: 30, contextAlertTokens: 150000 },
-  github: { copilotReviewer: 'copilot-pull-request-reviewer[bot]', issueRepos: ['acme/storefront'] },
-  git: { longLivedBranches: ['main', 'release/*'] },
-  ci: { holdPatterns: ['\\bhold\\b'], stripPrefixes: ['ci/circleci: '] },
-  tasks: { autoDeleteDone: true, deleteDoneAfterDays: 14 },
-  workers: { permissionMode: 'acceptEdits', allowedTools: ['Bash(npm test)', 'Edit'] },
-  providers: { default: 'claude', claude: { enabled: true, program: 'claude', options: '' } },
-  checks: { commands: 'billing-api:\n  test: npm test', timeoutMinutes: 10 },
-  prReview: { instructions: 'Review {{pr.url}}.\n\n### Output\n- **Verdict:** `Approve` or not' },
-};
 
 test('each setting becomes a form field: lists one item per line, numbers as text', () => {
   const fields = fieldsFromValues(VALUES);
