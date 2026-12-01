@@ -198,6 +198,23 @@ export function createPrService({
   }
 
   /**
+   * Just what the header badges read (see nav.js): your PRs with their stages,
+   * and the PRs awaiting your review that aren't yours. From the sync alone, so
+   * a badge never builds the local worktrees or reads the review agents.
+   */
+  async function forBadges() {
+    lastTouched = now();
+    await prSync.ensureLoaded();
+    const snap = prSync.snapshot();
+    const key = (item) => `${item.repository.nameWithOwner}#${item.number}`;
+    const authoredKeys = new Set(snap.authored.map(key));
+    return {
+      authored: snap.authored.map((item) => ({ stage: prStage(prFromEntry(item, snap.entries.get(key(item)))) })),
+      reviewRequested: snap.direct.filter((item) => !authoredKeys.has(key(item))),
+    };
+  }
+
+  /**
    * A page showing PR status without streaming this one (the Worktrees page)
    * is watching too: keep the sync at full pace and make sure it has started.
    */
@@ -258,5 +275,5 @@ export function createPrService({
   /** A review agent started, moved on or went: open PR pages get the page afresh. */
   const reviewsChanged = () => notify();
 
-  return { getPrs, subscribe, start, stop, pace, markActive, syncSnapshot, copilotReview, reviewsChanged };
+  return { getPrs, forBadges, subscribe, start, stop, pace, markActive, syncSnapshot, copilotReview, reviewsChanged };
 }

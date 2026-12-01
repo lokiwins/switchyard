@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BACKGROUND_FACTOR, PACE, RETURN_FRESH_MS, createPrSync, duePrKeys, prInterval } from '../src/pr-sync.js';
+import { navCounts } from '../src/nav.js';
 import { createPrService } from '../src/prs.js';
 
 const item = (number, repo = 'acme/app') => ({ number, repository: { nameWithOwner: repo }, url: `https://x/${number}`, title: `PR ${number}` });
@@ -324,4 +325,26 @@ test('a failed search keeps the last lists and shows one error, gone once a sear
   time.advance(PACE.searchMs);
   await sync.tick();
   assert.deepEqual(sync.snapshot().errors, []);
+});
+
+test('the header badges read the sync alone: never the local worktrees or review agents, and they count as watching', async () => {
+  const { github } = fakeGithub();
+  github.lists.direct = [item(3), item(1)];
+  const c = clock();
+  const sync = createPrSync({ ...github, now: c.now });
+  const asked = [];
+  const service = createPrService({
+    getLocalIndex: async () => { asked.push('local'); return new Map(); },
+    agentReviews: async () => { asked.push('reviews'); return null; },
+    sync,
+    now: c.now,
+  });
+
+  const badges = await service.forBadges();
+  assert.deepEqual(asked, []);
+  const page = await service.getPrs();
+  assert.deepEqual(navCounts({ state: null, prs: badges }).prs, navCounts({ state: null, prs: page }).prs);
+  assert.deepEqual(badges.authored.map((p) => p.stage), page.authored.map((p) => p.stage));
+  assert.equal(badges.reviewRequested.length, 1, 'a PR of yours that also asks your review counts once, as yours');
+  assert.equal(service.pace(), BACKGROUND_FACTOR);
 });
