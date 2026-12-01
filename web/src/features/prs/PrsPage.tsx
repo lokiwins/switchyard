@@ -46,13 +46,14 @@ function PrList({ prs, emptyText, showAuthor, canAskCopilot, data }: {
 function Lists({ data }: { data: PrsData }) {
   const filter = usePrsUi((s) => s.filter);
   const setQuery = usePrsUi((s) => s.setQuery);
-  const query = useDeferredValue(usePrsUi((s) => s.query));
+  const typed = usePrsUi((s) => s.query);
+  const query = useDeferredValue(typed);
   const filtered = filter === 'all' ? '' : ` matching “${FILTERS[filter].label}”`;
   return (
     <>
       <Panel id="authored-title" title="My pull requests" head={(
         <div className={filtersClass}>
-          <SearchBox placeholder="Filter title, repo, branch, author…" label="Filter pull requests" value={query} onChange={setQuery} />
+          <SearchBox placeholder="Filter title, repo, branch, author…" label="Filter pull requests" value={typed} onChange={setQuery} />
         </div>
       )}>
         <div id="authored">

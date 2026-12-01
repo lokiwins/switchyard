@@ -27,6 +27,7 @@ const CHOICES = SEGMENTED_VIEWS.map((key) => ({ key, label: VIEWS[key].label }))
 function Repos({ data, query }: { data: StateData; query: string }) {
   const view = useWorktreesUi((s) => s.view);
   const setView = useWorktreesUi((s) => s.setView);
+  const typed = useWorktreesUi((s) => s.query);
   const setQuery = useWorktreesUi((s) => s.setQuery);
   // "Recent" is judged on the page's clock, so a worktree leaves Active as it ages out, with no new data.
   const now = useNow();
@@ -34,7 +35,7 @@ function Repos({ data, query }: { data: StateData; query: string }) {
   return (
     <Panel id="worktrees-title" title="Worktrees" head={(
       <div className={filtersClass}>
-        <SearchBox placeholder="Filter branch, path, PR…" label="Filter worktrees" value={query} onChange={setQuery} />
+        <SearchBox placeholder="Filter branch, path, PR…" label="Filter worktrees" value={typed} onChange={setQuery} />
         <Segmented choices={CHOICES} value={view} onChange={setView} label="Show"
           extra={SEGMENTED_VIEWS.includes(view) ? null : { label: VIEWS[view].label, onClear: () => setView('all') }} />
       </div>

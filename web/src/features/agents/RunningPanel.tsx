@@ -89,6 +89,7 @@ function ViewFilter() {
 
 export function RunningPanel({ data, query }: { data: AgentsData; query: string }) {
   const filter = useAgentsUi((s) => s.filter);
+  const typed = useAgentsUi((s) => s.query);
   const setQuery = useAgentsUi((s) => s.setQuery);
   const showParked = useAgentsUi((s) => s.showParked);
   const toggleParked = useAgentsUi((s) => s.toggleParked);
@@ -105,7 +106,7 @@ export function RunningPanel({ data, query }: { data: AgentsData; query: string 
       <>
         <span id="show-sessions" className="mr-auto"><ShowSessionsButton caps={data.capabilities} /></span>
         <div className={filtersClass}>
-          <SearchBox placeholder="Filter name, repo, branch, text…" label="Filter sessions" value={query} onChange={setQuery} />
+          <SearchBox placeholder="Filter name, repo, branch, text…" label="Filter sessions" value={typed} onChange={setQuery} />
           <ViewFilter />
         </div>
       </>
