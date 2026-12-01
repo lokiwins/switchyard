@@ -201,28 +201,51 @@ const PR_LISTS = Object.freeze({
 });
 const LIST_PR_FIELDS = 'number title url isDraft updatedAt repository { nameWithOwner } author { login } comments { totalCount }';
 
-/** One GraphQL query searching each of `names` (keys of PR_LISTS), each under its own name. */
-export function buildPrListsQuery(names) {
+/** GitHub search gives at most 1000 results: 10 pages of SEARCH_LIMIT. */
+const MAX_LIST_PAGES = 10;
+
+/**
+ * One GraphQL query searching each of `names` (keys of PR_LISTS), each under its
+ * own name with its page info. A list in `cursors` is asked for from that cursor.
+ */
+export function buildPrListsQuery(names, cursors = {}) {
   const unknown = names.find((name) => !Object.hasOwn(PR_LISTS, name));
   if (unknown) throw new Error(`Unknown PR list: ${unknown}`);
-  const params = names.map((name) => `$${name}: String!`).join(', ');
-  const searches = names.map((name) => `${name}: search(query: $${name}, type: ISSUE, first: ${SEARCH_LIMIT}) { nodes { ...listPr } }`);
+  const paged = names.filter((name) => cursors[name]);
+  const params = [...names.map((name) => `$${name}: String!`), ...paged.map((name) => `$${name}After: String!`)].join(', ');
+  const searches = names.map((name) => {
+    const after = cursors[name] ? `, after: $${name}After` : '';
+    return `${name}: search(query: $${name}, type: ISSUE, first: ${SEARCH_LIMIT}${after}) { nodes { ...listPr } pageInfo { hasNextPage endCursor } }`;
+  });
   const query = `query(${params}) { ${searches.join(' ')} } fragment listPr on PullRequest { ${LIST_PR_FIELDS} }`;
-  return { query, variables: Object.fromEntries(names.map((name) => [name, PR_LISTS[name]])) };
+  const variables = Object.fromEntries([
+    ...names.map((name) => [name, PR_LISTS[name]]),
+    ...paged.map((name) => [`${name}After`, cursors[name]]),
+  ]);
+  return { query, variables };
 }
+
+const asListPr = ({ comments, ...pr }) => ({ ...pr, commentsCount: comments?.totalCount ?? 0 });
 
 /**
  * The open PRs in each of `names` (authored, direct, team), in one request
- * rather than a search each, shaped as `gh search prs` gives them.
+ * rather than a search each, shaped as `gh search prs` gives them. A list with
+ * more than one page is asked for again, alone, from where it left off.
  */
 export async function searchPrLists(names, { runGh = gh } = {}) {
-  const { query, variables } = buildPrListsQuery(names);
-  const args = ['api', 'graphql', '-f', `query=${query}`, ...Object.entries(variables).flatMap(([key, value]) => ['-f', `${key}=${value}`])];
-  const { data } = JSON.parse(await runGh(args));
-  return Object.fromEntries(names.map((name) => [
-    name,
-    (data?.[name]?.nodes ?? []).filter((node) => node.number).map(({ comments, ...pr }) => ({ ...pr, commentsCount: comments?.totalCount ?? 0 })),
-  ]));
+  const lists = Object.fromEntries(names.map((name) => [name, []]));
+  let due = names;
+  let cursors = {};
+  for (let page = 0; page < MAX_LIST_PAGES && due.length; page += 1) {
+    const { query, variables } = buildPrListsQuery(due, cursors);
+    const args = ['api', 'graphql', '-f', `query=${query}`, ...Object.entries(variables).flatMap(([key, value]) => ['-f', `${key}=${value}`])];
+    const { data } = JSON.parse(await runGh(args));
+    for (const name of due) lists[name].push(...(data?.[name]?.nodes ?? []).filter((node) => node.number).map(asListPr));
+    const more = due.filter((name) => data?.[name]?.pageInfo?.hasNextPage && data[name].pageInfo.endCursor);
+    cursors = Object.fromEntries(more.map((name) => [name, data[name].pageInfo.endCursor]));
+    due = more;
+  }
+  return lists;
 }
 
 /** Everything the PR page shows for one PR, with checks and reviews summarized. */

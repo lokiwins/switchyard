@@ -174,6 +174,58 @@ test('searchPrLists asks for every due PR list in one GraphQL query', async () =
   assert.deepEqual(lists, { authored: [{ ...rest, commentsCount: 2 }], team: [] }, 'shaped as gh search prs gives them; non-PR nodes dropped');
 });
 
+const listNode = (number) => ({ number, title: `PR ${number}`, url: `https://x/${number}`, isDraft: false, updatedAt: 't', repository: { nameWithOwner: 'acme/app' }, author: { login: 'sam' }, comments: { totalCount: 0 } });
+const fieldsOf = (args) => Object.fromEntries(args.filter((arg, i) => args[i - 1] === '-f').map((arg) => [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)]));
+
+test('searchPrLists asks each list for its page info, and a list with no more pages costs no second request', async () => {
+  const calls = [];
+  await searchPrLists(['authored'], {
+    runGh: async (args) => {
+      calls.push(args);
+      return JSON.stringify({ data: { authored: { nodes: [listNode(1)], pageInfo: { hasNextPage: false, endCursor: 'c1' } } } });
+    },
+  });
+  assert.equal(calls.length, 1);
+  assert.match(fieldsOf(calls[0]).query, /authored: search\([^)]*\) \{ nodes \{ \.\.\.listPr \} pageInfo \{ hasNextPage endCursor \} \}/);
+  assert.doesNotMatch(fieldsOf(calls[0]).query, /after:/, 'the first page needs no cursor');
+});
+
+test('searchPrLists follows a list past 100 PRs, asking again for that list alone from its cursor', async () => {
+  const calls = [];
+  const pages = {
+    first: { data: { team: { nodes: [listNode(1), listNode(2)], pageInfo: { hasNextPage: true, endCursor: 'c2' } }, authored: { nodes: [listNode(9)], pageInfo: { hasNextPage: false, endCursor: 'x' } } } },
+    c2: { data: { team: { nodes: [listNode(3)], pageInfo: { hasNextPage: false, endCursor: 'c3' } } } },
+  };
+  const lists = await searchPrLists(['authored', 'team'], {
+    runGh: async (args) => {
+      calls.push(args);
+      return JSON.stringify(pages[fieldsOf(args).teamAfter ?? 'first']);
+    },
+  });
+
+  assert.equal(calls.length, 2);
+  const second = fieldsOf(calls[1]);
+  assert.equal(second.teamAfter, 'c2');
+  assert.equal(second.team, 'is:pr is:open review-requested:@me');
+  assert.ok(!('authored' in second), 'a finished list is not asked again');
+  assert.match(second.query, /team: search\(query: \$team, type: ISSUE, first: 100, after: \$teamAfter\)/);
+  assert.match(second.query, /\$teamAfter: String!/);
+  assert.deepEqual(lists.team.map((pr) => pr.number), [1, 2, 3]);
+  assert.deepEqual(lists.authored.map((pr) => pr.number), [9]);
+});
+
+test('searchPrLists stops at the 1000 results GitHub search gives, even if it says there are more', async () => {
+  let calls = 0;
+  const lists = await searchPrLists(['direct'], {
+    runGh: async () => {
+      calls += 1;
+      return JSON.stringify({ data: { direct: { nodes: [listNode(calls)], pageInfo: { hasNextPage: true, endCursor: `c${calls}` } } } });
+    },
+  });
+  assert.equal(calls, 10);
+  assert.equal(lists.direct.length, 10);
+});
+
 test('searchPrLists refuses a list it does not know', async () => {
   await assert.rejects(searchPrLists(['authored', 'everything'], { runGh: async () => '{}' }), /everything/);
 });
