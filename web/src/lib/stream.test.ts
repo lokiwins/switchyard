@@ -1,32 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeEventSource } from '../test-support/fakes';
 import { useEventStream } from './stream';
-
-/** Just enough of EventSource: listeners by event name, and a way to send one. */
-class FakeEventSource {
-  static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
-  static readonly CLOSED = 2;
-  static last: FakeEventSource | null = null;
-  readyState = FakeEventSource.CONNECTING;
-  onopen: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  private listeners = new Map<string, (event: MessageEvent<string>) => void>();
-  readonly url: string;
-  constructor(url: string) {
-    this.url = url;
-    FakeEventSource.last = this;
-  }
-  addEventListener(name: string, listener: (event: MessageEvent<string>) => void) {
-    this.listeners.set(name, listener);
-  }
-  close() {
-    this.readyState = FakeEventSource.CLOSED;
-  }
-  send(name: string, data: string) {
-    this.listeners.get(name)?.(new MessageEvent(name, { data }));
-  }
-}
 
 const source = () => FakeEventSource.last as FakeEventSource;
 
