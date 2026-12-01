@@ -30,25 +30,28 @@ function fakeRunner() {
   return { runs, runCommand };
 }
 
-function setup({ dir = mkdtempSync(join(tmpdir(), 'switchyard-checks-')), runner = fakeRunner(), head = { value: 'h1' }, status = { value: '' } } = {}) {
+function setup({ dir = mkdtempSync(join(tmpdir(), 'switchyard-checks-')), runner = fakeRunner(), head = { value: 'h1' }, status = { value: '' }, changeMark } = {}) {
   let t = T0;
   let changes = 0;
+  const gitCalls = [];
   const checks = createChecks({
     file: createJsonFile(dir, 'checks.json'),
     settings: () => ({ commands: COMMANDS, timeoutMs: 600_000 }),
     getState: async () => STATE,
     runCommand: runner.runCommand,
     git: async (args) => {
+      gitCalls.push(args);
       if (args.includes('rev-parse')) return `${head.value}\n`;
       if (args.includes('status')) return status.value;
       throw new Error(`unexpected git ${args.join(' ')}`);
     },
     now: () => t,
     onChange: () => { changes += 1; },
+    ...(changeMark ? { changeMark } : {}),
   });
   // Lets a finished run's bookkeeping (git, saving, the next queued check) happen.
   const settle = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => { setImmediate(resolve); }); };
-  return { checks, runner, dir, head, status, at: (ms) => { t = ms; }, changes: () => changes, settle };
+  return { checks, runner, dir, head, status, at: (ms) => { t = ms; }, changes: () => changes, settle, gitCalls };
 }
 
 const byName = (list) => Object.fromEntries((list ?? []).map((r) => [r.name, r]));
@@ -122,6 +125,42 @@ test('a result is out of date once the worktree\'s commit or files change after 
   status.value = '';
   head.value = 'h2';
   assert.equal(await outOfDate(), true);
+});
+
+test('the out-of-date check reuses a worktree\'s fingerprint while the status tracker saw no change there', async () => {
+  const mark = { value: 1 };
+  const { checks, runner, settle, status, at, gitCalls } = setup({ changeMark: (path) => (path === WT ? mark.value : null) });
+  await checks.start({ path: WT, name: 'test' });
+  runner.runs[0].finish(0);
+  await settle();
+  const outOfDate = async () => byName((await checks.results())[WT]).test.outOfDate;
+
+  assert.equal(await outOfDate(), false);
+  gitCalls.length = 0;
+  assert.equal(await outOfDate(), false);
+  assert.equal(await outOfDate(), false);
+  assert.deepEqual(gitCalls, [], 'no git while nothing changed');
+
+  status.value = ' M src/cart.js\n';
+  mark.value = 2;
+  assert.equal(await outOfDate(), true, 'a change the tracker saw is looked at');
+  assert.equal(gitCalls.length, 2);
+
+  gitCalls.length = 0;
+  at(T0 + 5 * 60_000);
+  await outOfDate();
+  assert.equal(gitCalls.length, 2, 'looked at again after five minutes anyway, in case a change went unseen');
+});
+
+test('a worktree the tracker can\'t vouch for is fingerprinted every time', async () => {
+  const { checks, runner, settle, gitCalls } = setup({ changeMark: () => null });
+  await checks.start({ path: WT, name: 'test' });
+  runner.runs[0].finish(0);
+  await settle();
+  await checks.results();
+  gitCalls.length = 0;
+  await checks.results();
+  assert.equal(gitCalls.length, 2);
 });
 
 test('refused: no checks for its repo, an unknown check, not a worktree, one already running, a bad request', async () => {
@@ -226,4 +265,17 @@ test('a trigger while a check is running waits, and runs when it is done', async
   runner.runs[0].finish(0);
   await settle();
   assert.deepEqual(runner.runs.map((r) => r.command), ['npm test', 'npm run lint'], 'lint ran once test was done');
+});
+
+test('a kept fingerprint goes with its worktree', async () => {
+  const state = { repos: STATE.repos.map((repo) => ({ ...repo })) };
+  const { checks, runner, settle, gitCalls } = setup({ changeMark: () => 1 });
+  await checks.start({ path: WT, name: 'test' });
+  runner.runs[0].finish(0);
+  await settle();
+  await checks.results({ repos: state.repos });
+  await checks.results({ repos: state.repos.map((repo) => ({ ...repo, worktrees: repo.worktrees.filter((w) => w.path !== WT) })) });
+  gitCalls.length = 0;
+  await checks.results({ repos: state.repos });
+  assert.equal(gitCalls.length, 2, 'back again, it is looked at afresh');
 });

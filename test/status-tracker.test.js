@@ -355,3 +355,24 @@ test('onRefsChanged hears a repo\'s commits (its refs, a worktree\'s HEAD), not 
   for (const file of ['.git/index', '.git/worktrees/app-feat/index', 'src/app.js', '.git/objects/ab/cdef', '.git/logs/HEAD']) fs.fire(MAIN, file);
   assert.deepEqual(heard, []);
 });
+
+test('changeMark: steady while nothing changes in a worktree, moves on a change there (or a ref change in its repo), null when unwatched', async () => {
+  const { tracker, fs, scan } = setup();
+  await scan();
+  const before = tracker.changeMark(FEAT);
+  assert.notEqual(before, null);
+  assert.equal(tracker.changeMark(FEAT), before);
+
+  fs.fire(MAIN, 'src/other.js');
+  assert.equal(tracker.changeMark(FEAT), before, 'a change in another worktree');
+  fs.fire(FEAT, 'src/index.js');
+  const edited = tracker.changeMark(FEAT);
+  assert.notEqual(edited, before);
+
+  fs.fire(MAIN, '.git/refs/heads/main');
+  assert.notEqual(tracker.changeMark(FEAT), edited, 'a ref change touches every worktree of the repo');
+
+  assert.equal(tracker.changeMark('/w/unknown'), null, 'not a worktree it watches');
+  fs.fail(OTHER);
+  assert.equal(tracker.changeMark(OTHER), null, 'its watcher died, so a change could go unseen');
+});

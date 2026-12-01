@@ -810,6 +810,7 @@ async function main() {
   const checks = createChecks({
     settings: () => config.settings.checks,
     getState: () => stateService.getSessions({ force: true }),
+    changeMark: (path) => statusTracker.changeMark(path),
   });
   const sessionGraphs = createSessionGraphs({ claudeDir: config.claudeDir, home: homedir() });
   const services = {
