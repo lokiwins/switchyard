@@ -11,7 +11,7 @@ test('the glass panes draw only from the pane tokens, so a terminal theme recolo
   // Everything drawn on the glass: the pane, its edge and controls, the panes themselves, the terminal's screen and Markdown.
   const files = ['components/Dialog.tsx', 'components/ResizeHandle.tsx', 'components/pane-classes.ts', 'components/Markdown.tsx',
     'features/terminal/TerminalPane.tsx', 'features/terminal/connection.ts',
-    ...sourceFiles('features/panes').filter((f) => f.endsWith('.tsx')).map((f) => `features/panes/${f}`)];
+    ...sourceFiles('features/panes').filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx')).map((f) => `features/panes/${f}`)];
   const uncommented = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((line) => line.replace(/\/\/.*$/, ''));
   // A literal colour, or one of the page's own colours rather than the pane's.
   const literal = /#[0-9a-f]{3,8}\b|rgba?\(|(?<![\w-])(white|black)(?![\w-])/i;
