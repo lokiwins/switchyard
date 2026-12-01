@@ -67,9 +67,15 @@ const END_WORKER = {
   inputSchema: z.object({ id: WORKER_ID }),
 };
 
+/** @typedef {{ content: { type: 'text', text: string }[], isError?: boolean }} ToolAnswer */
+
+/** @returns {ToolAnswer} */
 const text = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
 
-/** A tool's answer, or its refusal in words for the lead to read. */
+/**
+ * A tool's answer, or its refusal in words for the lead to read.
+ * @returns {Promise<ToolAnswer>}
+ */
 async function answer(work) {
   try {
     return text(await work());
@@ -79,7 +85,10 @@ async function answer(work) {
   }
 }
 
-/** Each tool: its name, how it's described, and what it calls on the lead's tools. */
+/**
+ * Each tool: its name, how it's described, and what it calls on the lead's tools.
+ * @type {{ name: string, spec: { title: string, description: string, inputSchema?: z.ZodObject, annotations?: { readOnlyHint?: boolean } }, run: (tools, args) => unknown }[]}
+ */
 const TOOLS = [
   { name: 'start_worker', spec: START_WORKER, run: (tools, args) => tools.startWorker(args) },
   { name: 'list_workers', spec: LIST_WORKERS, run: (tools) => tools.listWorkers() },

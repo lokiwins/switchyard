@@ -29,6 +29,7 @@ const isResumable = (transcript) => Boolean(transcript?.lastPrompt) || transcrip
 // How Claude Code runs when Settings say nothing else.
 // Full replies kept read (one per review agent shown on the PRs page), so a busy page doesn't reread transcripts.
 const MAX_REPLIES_KEPT = 50;
+/** @type {Readonly<{ program: string, options: string[] }>} */
 const DEFAULT_RUN = Object.freeze({ program: 'claude', options: [] });
 // A session id switchyard chooses for a session it starts (see review.js), typed as is.
 const SESSION_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -92,7 +93,7 @@ export async function readPlan(plansDir, file) {
 export function createClaudeProvider({
   claudeDir, listTmuxPanes, readScreen = null, settings = () => DEFAULT_RUN, home = homedir(),
   // How each session's last turn went, as its hooks told switchyard (see session-events.js): read over the transcript's guess.
-  sessionEvents = { get: () => null },
+  sessionEvents = { get: (/** @type {string} */ _sessionId) => null },
 }) {
   /** The program (with ~/ expanded) and options, as typed before anything else. Settings only allow plain words here. */
   function run() {
@@ -107,6 +108,9 @@ export function createClaudeProvider({
    * and skills are someone else's) and no MCP servers but the config given. Those come after the
    * task, the MCP config last: --mcp-config takes several values, so anything after it would be read as one
    * more. The mode is one of a fixed list, checked by the caller (see tasks.js), so it's typed as is.
+   * @param {string} [prompt]
+   * @param {{ name?: string, sessionId?: string, permissionMode?: string, mcpConfig?: string, settings?: string,
+   *   isolated?: boolean }} [options]
    */
   const launchCommand = (prompt, {
     name, sessionId, permissionMode, mcpConfig, settings, isolated = false,

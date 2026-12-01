@@ -1,5 +1,5 @@
 import { resolveRoots } from './config.js';
-import { parseSettings } from './settings.js';
+import { DEFAULT_SETTINGS, parseSettings } from './settings.js';
 
 /*
  * The config every service holds, kept current when the Settings page saves:
@@ -11,7 +11,7 @@ export function createLiveConfig(config, { env = process.env } = {}) {
   let roots = config.roots;
   let current = config.settings;
   const listeners = [];
-  const settings = Object.fromEntries(Object.keys(current).map((name) => [name, null]));
+  const settings = /** @type {typeof DEFAULT_SETTINGS} */ (Object.fromEntries(Object.keys(current).map((name) => [name, null])));
   for (const name of Object.keys(settings)) Object.defineProperty(settings, name, { get: () => current[name], enumerable: true });
 
   return {

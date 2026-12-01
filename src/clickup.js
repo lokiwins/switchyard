@@ -74,6 +74,7 @@ async function failureOf(response) {
 }
 
 export function createClickUp({ token, baseUrl = CLICKUP_API, fetch = globalThis.fetch, maxPages = DEFAULT_MAX_PAGES }) {
+  /** @param {string} method @param {string} path @param {{ params?: [string, unknown][], body?: unknown }} [options] */
   async function request(method, path, { params = [], body } = {}) {
     const url = new URL(`${baseUrl}${path}`);
     for (const [key, value] of params) url.searchParams.append(key, String(value));

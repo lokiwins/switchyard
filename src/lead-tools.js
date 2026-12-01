@@ -87,7 +87,7 @@ const worktreeView = ({ repo, worktree }) => ({
 /**
  * @param {{ taskHub: { list, create, remove }, hubStarter: { start }, getRepos: () => Promise<object[]>,
  *   actions?: { replyToSession, endSession }, checkResults?: (opts: { repos }) => Promise<object>,
- *   gitReport?: (args: { path, base }) => Promise<object>, reviewStatus?: (review, liveSessions) => Promise<object> }} deps
+ *   gitReport?: (args: { path, base }) => Promise<object>, reviewStatus?: (review, liveSessions) => Promise<{ state, summary, startedAt }> }} deps
  *   `reviewStatus` gives a review's state and the reviewer's verdict (see review.js).
  */
 export function createLeadTools({

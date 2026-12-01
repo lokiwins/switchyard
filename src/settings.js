@@ -278,7 +278,10 @@ export function branchMatcher(globs) {
   return (branch) => exact.has(branch) || wildcards.some((re) => re.test(branch));
 }
 
-/** One provider's settings, filled from its defaults: { enabled, program, options: [word…] }. */
+/**
+ * One provider's settings, filled from its defaults: { enabled, program, options: [word…] }.
+ * @returns {ProviderSettings}
+ */
 function provider(value, id) {
   const path = `providers.${id}`;
   if (typeof value !== 'object' || value === null || Array.isArray(value)) fail(path, 'must be an object');
@@ -296,6 +299,9 @@ function provider(value, id) {
   return { enabled, program, options: words };
 }
 
+/** @typedef {{ enabled: boolean, program: string, options: string[] }} ProviderSettings */
+
+/** @returns {{ default: string, claude: ProviderSettings }} Each provider's settings by its id, and which is the default. */
 function providers(file) {
   const value = file.providers ?? {};
   if (typeof value !== 'object' || value === null || Array.isArray(value)) fail('providers', 'must be an object');
@@ -304,7 +310,7 @@ function providers(file) {
   const each = Object.fromEntries(PROVIDER_IDS.map((id) => [id, provider(value[id] ?? {}, id)]));
   if (!PROVIDER_IDS.includes(chosen)) fail('providers.default', `must be one of: ${PROVIDER_IDS.join(', ')}`);
   if (!each[chosen].enabled) fail('providers.default', `is ${chosen}, which is turned off; turn it on or choose another default`);
-  return { default: chosen, ...each };
+  return /** @type {{ default: string, claude: ProviderSettings }} */ ({ default: chosen, ...each });
 }
 
 function section(file, name) {
@@ -317,6 +323,7 @@ function section(file, name) {
 /**
  * Validate the parsed config file and resolve every workplace-specific
  * setting. Values replace defaults key by key; lists are replaced, not merged.
+ * @param {any} [file] The file as parsed, not yet checked.
  */
 export function parseSettings(file = {}) {
   if (typeof file !== 'object' || file === null || Array.isArray(file)) {

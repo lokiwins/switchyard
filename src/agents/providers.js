@@ -22,6 +22,14 @@ import { ActionError } from '../errors.js';
  * off isn't listed, offered or started.
  */
 
+/**
+ * One agent CLI, shaped as described above.
+ * @typedef {{ id: string, label: string, command: string, takesLaunchOptions?: boolean,
+ *   launchCommand: (prompt?: string, options?: object) => string, resumeCommand: (id: string) => string,
+ *   liveSessions: () => Promise<object[]>, latestSession: (cwd: string) => Promise<object|null>,
+ *   recentSessions: (cwd: string, options?: object) => Promise<object[]>, endedSessions: (options: object) => Promise<object[]> }} AgentProvider
+ */
+
 const ID = /^[a-z][a-z0-9-]{0,31}$/;
 // A bare program name: it's typed into a shell, and matched on screen.
 const COMMAND = /^[A-Za-z0-9._-]+$/;
@@ -38,7 +46,7 @@ function checkProvider(provider) {
 const newestFirst = (key) => (a, b) => (b[key] ?? 0) - (a[key] ?? 0);
 
 /**
- * @param {object[]} providers In the order they're offered; the first is the default unless `defaultId` names another.
+ * @param {AgentProvider[]} providers In the order they're offered; the first is the default unless `defaultId` names another.
  * @param {{ defaultId?: string, settings?: () => ({ default?: string } & Record<string, { enabled?: boolean }>) }} [options]
  *   `settings()` gives the providers section of Settings; without it every provider is on.
  */

@@ -50,11 +50,12 @@ function freeName(dir, base, ext = '') {
 
 /**
  * @param {object} deps
- * @param {{ read: () => Promise<object>, write: (data: object) => Promise<void> }} [deps.file] Where hidden sessions are kept.
+ * @param {{ read: () => Promise<Record<string, any>>, write: (data: object) => Promise<void> }} [deps.file] Where hidden sessions are kept.
  * @param {string} deps.claudeDir Claude's folder, holding projects/<folder>/<session>.jsonl.
  * @param {string} [deps.trashDir] Where deleted transcripts go: your Trash.
- * @param {() => Promise<{ endedSessions: object[] }>} deps.getState The sessions as listed now.
+ * @param {() => Promise<{ endedSessions: Record<string, any>[] }>} deps.getState The sessions as listed now.
  * @param {() => void} [deps.onChange] Called after every change, so the pages update.
+ * @param {() => number} [deps.now] The clock.
  * @param {() => number} [deps.keepForMs] How long ended sessions are listed: a hidden one older
  *   than that has left the lists anyway, so it's forgotten and the file never keeps growing.
  */

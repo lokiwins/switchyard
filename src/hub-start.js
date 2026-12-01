@@ -52,7 +52,8 @@ function parseLead(body, task) {
 
 /**
  * @param {{ taskHub: { list }, newTask: { startTask }, rediscover?: () => Promise<unknown>,
- *   getRepos?: () => Promise<object[]>, writeLeadConfig?: (taskId: string) => Promise<string> }} deps
+ *   getRepos?: () => Promise<object[]>, writeLeadConfig?: (taskId: string) => Promise<{ mcpConfig: string, settings: string }>,
+ *   prepareWorker?: (taskId: string) => Promise<{ permissionMode?: string, settings?: string }> }} deps
  *   `getRepos()` gives the repos and their worktrees, to find a parent's branch; `writeLeadConfig(id)` writes
  *   the files a lead starts with and gives their paths, { mcpConfig, settings } (see lead-access.js);
  *   `prepareWorker(id)` gives how a worker starts, { permissionMode?, settings? } (see worker-launch.js).

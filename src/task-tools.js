@@ -172,7 +172,10 @@ export function createTaskTools({
 
     clickupTicket,
 
-    /** Move a ClickUp ticket to one of its list's statuses (any case); resolves to the ticket as it is now. */
+    /**
+     * Move a ClickUp ticket to one of its list's statuses (any case); resolves to the ticket as it is now.
+     * @param {{ key?: string, status?: string }} [args]
+     */
     async setClickupStatus({ key, status } = {}) {
       if (typeof status !== 'string' || !status.trim()) throw new ActionError(400, 'Choose a status');
       const ticket = await clickupTicket(key);
