@@ -20,7 +20,7 @@ function Choice({ path, body, title, onDone, children }: { path: string; body: R
   const open = async () => {
     onDone();
     try {
-      const result = await post<{ window?: string; host?: string }>('/api/terminal/open', { path, ...body });
+      const result = await post('/api/terminal/open', { path, ...body });
       if (result.window) {
         toast(resumedMessage(result));
         void announceChange();

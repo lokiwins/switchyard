@@ -29,7 +29,7 @@ export function ReplyMenu({ session }: { session: LiveSession }) {
   // What you've typed stays while the page updates, and while the menu is closed, until it's sent.
   const [text, setText] = useDraft(`reply:${session.sessionId}`);
   const send = useMutation({
-    mutationFn: () => post<{ queued: boolean }>('/api/terminal/reply', { sessionId: session.sessionId, text }),
+    mutationFn: () => post('/api/terminal/reply', { sessionId: session.sessionId, text }),
     onSuccess: ({ queued }) => {
       setText('');
       setOpen(false);

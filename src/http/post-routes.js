@@ -3,6 +3,7 @@ import { EVENTS_PATH } from '../session-events.js';
 import { ActionError } from '../errors.js';
 import { chooseWorktree, closeHubTask, createHubTask, deleteHubTask } from '../hub-actions.js';
 import { readJsonBody } from '../http-body.js';
+import { ACTION_BODIES, HOOK_BODY, checkBody } from '../../shared/actions.ts';
 import { SECURITY_HEADERS, sendJson, sendActionError } from './respond.js';
 
 // The POSTs: the page's actions (same-origin JSON only) and the hooks Claude Code sends (never from a browser).
@@ -14,6 +15,13 @@ const MAX_BODY_BYTES = 128 * 1024;
 // A hook payload carries the whole tool input, e.g. a file Claude wants to write. A bigger one
 // is refused, which leaves that prompt to the terminal.
 const MAX_HOOK_BODY_BYTES = 256 * 1024;
+
+/** The request's JSON body, if it has the shape `schema` describes (see shared/actions.ts); a 400 saying what's wrong if not. */
+async function readBody(req, maxBytes, schema) {
+  const { data, problem } = checkBody(schema, await readJsonBody(req, maxBytes));
+  if (problem !== null) throw new ActionError(400, problem);
+  return data;
+}
 
 // Browsers send Origin on cross-site POSTs, and a custom JSON content type
 // forces a CORS preflight we never approve, so other sites cannot trigger actions.
@@ -39,8 +47,8 @@ async function prReviewAction({ prReviews, prService }, action, body) {
   return result;
 }
 
-/** The page's actions: each path, and what it does with the request's JSON body. */
-const POST_ROUTES = {
+/** The page's actions: each path, and what it does with the request's JSON body (its shape is in shared/actions.ts). */
+export const POST_ROUTES = {
   '/api/prs/copilot-review': ({ prService }, body) => prService.copilotReview(body),
   '/api/prs/review': (services, body) => prReviewAction(services, 'start', body),
   '/api/prs/review/discard': (services, body) => prReviewAction(services, 'discard', body),
@@ -97,7 +105,7 @@ async function handleHook(req, res, { approvals }) {
     if (closed) cancel();
   });
   try {
-    const request = approvals.ask(await readJsonBody(req, MAX_HOOK_BODY_BYTES));
+    const request = approvals.ask(await readBody(req, MAX_HOOK_BODY_BYTES, HOOK_BODY));
     cancel = request.cancel;
     if (closed) cancel();
     const output = await request.decision;
@@ -121,7 +129,7 @@ const fromClaudeCode = (req) => req.headers.origin === undefined && /^applicatio
 async function handleSessionEvent(req, res, { sessionEvents }) {
   if (!fromClaudeCode(req)) return sendJson(res, 403, { success: false, error: 'Hook requests come from Claude Code only' });
   try {
-    await sessionEvents.record(await readJsonBody(req, MAX_HOOK_BODY_BYTES));
+    await sessionEvents.record(await readBody(req, MAX_HOOK_BODY_BYTES, HOOK_BODY));
     res.writeHead(200, SECURITY_HEADERS);
     return res.end();
   } catch (error) {
@@ -137,7 +145,7 @@ export async function handlePost(req, res, url, services) {
   if (!route) return sendJson(res, 404, { success: false, error: 'Not found' });
   if (!isSameOriginJson(req, services.port)) return sendJson(res, 403, { success: false, error: 'Cross-origin request refused' });
   try {
-    const data = await route(services, await readJsonBody(req, MAX_BODY_BYTES));
+    const data = await route(services, await readBody(req, MAX_BODY_BYTES, ACTION_BODIES[url.pathname]));
     return sendJson(res, 200, { success: true, data });
   } catch (error) {
     if (error instanceof ActionError) return sendActionError(res, error);

@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { NAV_KEY } from '../../components/nav-api';
+import type { ActionBody } from '../../../../shared/actions.ts';
 import { getJson, post } from '../../lib/api';
+import type { ActionResult } from '../../lib/action-results';
 import { queryClient } from '../../lib/query';
 import { toast } from '../../stores/toast';
 import { anyRunning } from './check-status';
@@ -50,7 +52,7 @@ export const refreshTasks = (): Promise<unknown> => Promise.all([
 export const fetchTickets = (tool: string) =>
   getJson<{ connected: boolean; tasks: Ticket[]; error?: string | null }>(`/api/task-tools/tickets?tool=${encodeURIComponent(tool)}`);
 
-interface ChangeResult { cleanup?: Cleanup | null; errors?: string[] }
+export interface ChangeResult { cleanup?: Cleanup | null; errors?: string[] }
 
 /**
  * Change a task, say how it went, then show the tasks as they are now. `done`
@@ -58,10 +60,13 @@ interface ChangeResult { cleanup?: Cleanup | null; errors?: string[] }
  * deleting a task puts its work away, so what went, and what couldn't, is said
  * too. Resolves whether it worked.
  */
-export async function changeTask<T extends ChangeResult>(url: string, body: unknown, done?: string | ((result: T) => string)): Promise<boolean> {
-  let result: T;
+type TaskChange = '/api/hub/tasks/create' | '/api/hub/tasks/update' | '/api/hub/tasks/close' | '/api/hub/tasks/reopen'
+  | '/api/hub/tasks/delete' | '/api/hub/tasks/start' | '/api/hub/tasks/review' | '/api/checks/run';
+
+export async function changeTask<P extends TaskChange>(url: P, body: ActionBody<P>, done?: string | ((result: ActionResult<P>) => string)): Promise<boolean> {
+  let result: ActionResult<P>;
   try {
-    result = await post<T>(url, body);
+    result = await post(url, body);
   } catch (error) {
     toast((error as Error).message);
     return false;
@@ -76,9 +81,11 @@ export async function changeTask<T extends ChangeResult>(url: string, body: unkn
 }
 
 /** Connect, disconnect or pick a workspace: the server answers with the trackers as they are now. */
-export async function changeTools(url: string, body: unknown, done?: string): Promise<boolean> {
+export async function changeTools<P extends '/api/task-tools/connect' | '/api/task-tools/disconnect' | '/api/task-tools/workspace'>(
+  url: P, body: ActionBody<P>, done?: string,
+): Promise<boolean> {
   try {
-    const { tools } = await post<{ tools: TaskTool[] }>(url, body);
+    const { tools } = await post(url, body);
     queryClient.setQueryData(TOOLS_KEY, tools);
   } catch (error) {
     toast((error as Error).message);

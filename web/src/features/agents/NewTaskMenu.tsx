@@ -4,7 +4,7 @@ import { Menu, MenuHint, MenuActions } from '../../components/Menu';
 import { post } from '../../lib/api';
 import { readPref, writePref } from '../../lib/prefs';
 import { BRANCH_INPUT_PATTERN, branchFromTask } from '../../../../shared/branch-name.ts';
-import { pendingTask, startedTask, type StartResult } from '../../lib/pending-tasks';
+import { pendingTask, startedTask } from '../../lib/pending-tasks';
 import type { AgentsData, Repo } from '../../lib/types';
 import { usePendingStore } from '../../stores/pending';
 import { toast } from '../../stores/toast';
@@ -53,7 +53,7 @@ function NewTaskForm({ repos, onStarted }: { repos: Repo[]; onStarted: () => voi
       // Shown on the page right away; the form stays filled in, behind the menu, in case it fails.
       add(pendingTask({ id: sent.id, repoName, branch: sent.branch, prompt: sent.prompt.trim(), now: Date.now() }));
       onStarted();
-      return post<StartResult>('/api/tasks/new', { repo: sent.repo, branch: sent.branch, prompt: sent.prompt });
+      return post('/api/tasks/new', { repo: sent.repo, branch: sent.branch, prompt: sent.prompt });
     },
     onSuccess: (result, sent) => {
       writePref(REPO_PREF, sent.repo);
