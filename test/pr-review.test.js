@@ -9,6 +9,8 @@ import { createPrReviews, prFacts, prReviewerSettings, reviewCheckoutPath } from
 const SESSION = '0b6f1c2e-4a8d-4c1e-9f3a-2d5e6f7a8b9c';
 const SESSION_2 = '1c7a2d3f-5b9e-4d2f-8a4b-3e6f7a8b9c0d';
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } }).trim();
+/** The paths of a repo's worktrees, exactly: the temp folder's random name can itself hold "-review-7". */
+const worktreePaths = (main) => git(main, 'worktree', 'list', '--porcelain').split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9));
 
 /** An origin with main and a PR head at refs/pull/7/head, and a clone of it (the repo's main checkout). */
 function world() {
@@ -232,7 +234,7 @@ test('Discard ends a running reviewer and removes its checkout and instructions'
   assert.deepEqual(await reviews.discard({ repo: 'acme/shop', number: 7 }), { removed: path });
   assert.deepEqual(ended, [{ sessionId: SESSION }]);
   assert.ok(!existsSync(path));
-  assert.ok(!git(main, 'worktree', 'list').includes('-review-7'));
+  assert.ok(!worktreePaths(main).includes(path));
   assert.ok(!existsSync(join(dir, 'pr-reviews', 'acme__shop-7.md')));
   assert.equal((await reviews.forPage()).statusOf('acme/shop#7'), null);
   await assert.rejects(reviews.discard({ repo: 'acme/shop', number: 7 }), (error) => error.status === 404);
@@ -295,7 +297,7 @@ test('the PR\'s head is fetched into a ref of its own, which Discard deletes', a
   assert.throws(() => git(main, 'rev-parse', '--verify', '--quiet', 'refs/switchyard/pr-review/7'));
 });
 
-const isGone = (main, path) => !existsSync(path) && !git(main, 'worktree', 'list').includes(path);
+const isGone = (main, path) => !existsSync(path) && !worktreePaths(main).includes(path);
 
 test('a Review that fails to start leaves nothing behind, so Review works again once the fault is fixed', async () => {
   const broken = { tmux: true };
