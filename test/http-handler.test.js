@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
+import { existsSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createHandler } from '../src/http/handler.js';
 import { ActionError } from '../src/errors.js';
 import { POST_ROUTES } from '../src/http/post-routes.js';
@@ -36,7 +38,8 @@ async function withServer(services, run) {
       res.on('data', (chunk) => chunks.push(chunk));
       res.on('end', () => {
         const text = Buffer.concat(chunks).toString('utf8');
-        resolve({ status: res.statusCode, headers: res.headers, json: text ? JSON.parse(text) : null });
+        const json = /json/.test(res.headers['content-type'] ?? '') && text ? JSON.parse(text) : null;
+        resolve({ status: res.statusCode, headers: res.headers, json, text });
       });
     });
     req.on('error', reject);
@@ -285,4 +288,157 @@ test('every answer carries the security headers', async () => {
     assert.match(res.headers['content-security-policy'], /default-src/);
     assert.equal(res.headers['x-content-type-options'], 'nosniff');
   });
+});
+
+const quietBadges = {
+  'stateService.getSessions': async () => ({ repos: [], liveSessions: [], endedSessions: [] }),
+  'prService.forBadges': async () => ({ authored: [], reviewRequested: [] }),
+};
+
+test('the board: each worktree says whether a task can be made from it, and a page that has this version gets a 304', async () => {
+  const { services } = fakeServices({
+    ...quietBadges,
+    'stateService.getState': async () => ({ generatedAt: 5, repos: [{ name: 'shop', worktrees: [{ path: '/code/shop', branch: 'fix' }] }] }),
+    'taskHub.list': async () => [],
+    'taskSources.canMake': (worktree) => worktree.branch !== 'main',
+  });
+  await withServer(services, async ({ send }) => {
+    const first = await send({ path: '/api/state' });
+    assert.equal(first.status, 200);
+    assert.equal(first.json.data.repos[0].worktrees[0].canMakeTask, true);
+    assert.ok(first.json.data.nav);
+    const again = await send({ path: '/api/state', headers: { 'If-None-Match': first.headers.etag } });
+    assert.equal(again.status, 304);
+    assert.equal(again.text, '');
+  });
+});
+
+test("Add from ▾ lists one tracker's tickets; an unknown tracker is a 400", async () => {
+  const { services, calls } = fakeServices({ ...quietBadges, 'taskTools.tasks': async () => ['clickup'], 'githubIssues.assigned': async () => ['github'] });
+  await withServer(services, async ({ send }) => {
+    assert.deepEqual((await send({ path: '/api/task-tools/tickets?tool=clickup' })).json.data, ['clickup']);
+    assert.deepEqual((await send({ path: '/api/task-tools/tickets?tool=github&refresh=1' })).json.data, ['github']);
+    const unknown = await send({ path: '/api/task-tools/tickets?tool=jira' });
+    assert.equal(unknown.status, 400);
+    assert.equal(unknown.json.error, 'Unknown tracker');
+  });
+  assert.deepEqual(calls.find((c) => c.call === 'githubIssues.assigned').args, [{ force: true }], 'Refresh is passed on');
+});
+
+test("a task drafted from a session or from a worktree; a ticket that can't be read says why", async () => {
+  const { services, calls } = fakeServices({
+    ...quietBadges,
+    'ticketDetails.get': async () => { throw new ActionError(404, 'That ticket is not there'); },
+  });
+  await withServer(services, async ({ send }) => {
+    await send({ path: '/api/hub/tasks/draft?session=s1' });
+    await send({ path: '/api/hub/tasks/draft?worktree=%2Fcode%2Fshop-fix' });
+    const ticket = await send({ path: '/api/hub/ticket?url=https%3A%2F%2Fexample.com' });
+    assert.equal(ticket.status, 404);
+    assert.equal(ticket.json.error, 'That ticket is not there');
+  });
+  assert.deepEqual(calls.filter((c) => c.call === 'taskSources.draft').map((c) => c.args[0]), [{ sessionId: 's1' }, { worktree: '/code/shop-fix' }]);
+});
+
+const DIST = fileURLToPath(new URL('../dist', import.meta.url));
+const built = existsSync(DIST);
+
+test('a built page is sent with its own style nonce in the security policy, and is checked again each visit', { skip: !built && 'the pages are not built' }, async () => {
+  const { services } = fakeServices();
+  await withServer(services, async ({ send }) => {
+    const page = await send({ path: '/' });
+    assert.equal(page.status, 200);
+    assert.match(page.headers['content-type'], /text\/html/);
+    assert.equal(page.headers['cache-control'], 'no-cache');
+    const nonce = /style-src[^;]*'nonce-([^']+)'/.exec(page.headers['content-security-policy'])?.[1];
+    assert.ok(nonce, 'the policy names a nonce');
+    const other = await send({ path: '/' });
+    assert.notEqual(/'nonce-([^']+)'/.exec(other.headers['content-security-policy'])?.[1], nonce, 'a new one each time');
+  });
+});
+
+test('a built asset is kept by the browser for good (its name changes with its content); one that is not there is a 404', { skip: !built && 'the pages are not built' }, async () => {
+  const asset = readdirSync(`${DIST}/assets`).find((name) => name.endsWith('.js'));
+  const { services } = fakeServices();
+  await withServer(services, async ({ send }) => {
+    const res = await send({ path: `/assets/${asset}` });
+    assert.equal(res.status, 200);
+    assert.match(res.headers['cache-control'], /immutable/);
+    assert.match(res.headers['content-type'], /javascript/);
+    assert.equal((await send({ path: '/assets/gone-abc123.js' })).status, 404);
+  });
+});
+
+test('the theme boot script carries the theme saved in Settings, and is never cached', async () => {
+  const { services } = fakeServices({ 'settingsService.view': () => ({ values: { appearance: { theme: 'ember', mode: 'dark', terminal: 'match' } } }) });
+  await withServer(services, async ({ send }) => {
+    const res = await send({ path: '/theme-boot.js' });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers['cache-control'], 'no-store');
+    assert.match(res.text, /"theme":"ember"/);
+  });
+});
+
+test('each GET answers with its service\'s data (and the badges, where the page shows them)', async () => {
+  const { services, calls } = fakeServices({
+    ...quietBadges,
+    'settingsService.view': () => ({ values: { github: { issueRepos: [] } } }),
+    'githubIssues.allAssigned': async () => ({ connected: true, tasks: [] }),
+    'taskTools.sources': async () => ({ tools: [] }),
+    'taskTools.tasks': async () => ({ tasks: [] }),
+    'prService.getPrs': async () => ({ authored: [], reviewRequested: [] }),
+    'agentFeed.subscribe': () => () => {},
+    'taskHub.list': async () => [],
+    'taskStarts.list': () => [],
+    'taskTools.cachedTasks': () => [],
+    'approvals.pending': () => [],
+  });
+  services.hookInstalled = async () => false;
+  const pages = {
+    '/api/agents': 'liveSessions',
+    '/api/nav': 'prs',
+    '/api/settings': 'nav',
+    '/api/github/usage': null,
+    '/api/settings/github-repos': 'repos',
+    '/api/task-tools': 'nav',
+    '/api/task-tools/tasks': 'tasks',
+    '/api/prs': 'nav',
+    '/api/agents/graph?session=s1': null,
+    '/api/approvals/detail?id=a1': null,
+  };
+  await withServer(services, async ({ send }) => {
+    for (const [path, field] of Object.entries(pages)) {
+      const res = await send({ path });
+      assert.equal(res.status, 200, path);
+      assert.equal(res.json.success, true, path);
+      if (field) assert.ok(field in res.json.data, `${path} has ${field}`);
+    }
+  });
+  assert.deepEqual(calls.find((c) => c.call === 'sessionGraphs.snapshot').args, ['s1']);
+  assert.deepEqual(calls.find((c) => c.call === 'approvals.detail').args, ['a1']);
+});
+
+test("a session's graph or a prompt that isn't there is refused with its status", async () => {
+  const { services } = fakeServices({
+    'sessionGraphs.snapshot': async () => { throw new ActionError(404, 'No such session'); },
+    'approvals.detail': async () => { throw new ActionError(410, 'That prompt was answered'); },
+  });
+  await withServer(services, async ({ send }) => {
+    assert.equal((await send({ path: '/api/agents/graph?session=x' })).status, 404);
+    const gone = await send({ path: '/api/approvals/detail?id=x' });
+    assert.equal(gone.status, 410);
+    assert.equal(gone.json.error, 'That prompt was answered');
+  });
+});
+
+test("a session event hook from Claude Code is recorded and answered with an empty 200; a browser's is refused", async () => {
+  const { services, calls } = fakeServices({ 'sessionEvents.record': async () => {} });
+  const event = { hook_event_name: 'Stop', session_id: '0b8e2f6a-1c3d-4e5f-8a9b-0c1d2e3f4a5b' };
+  await withServer(services, async ({ send, post }) => {
+    const res = await send({ method: 'POST', path: '/hooks/session-event', headers: { 'Content-Type': 'application/json' }, body: event });
+    assert.equal(res.status, 200);
+    assert.equal(res.text, '');
+    assert.equal((await post('/hooks/session-event', event)).status, 403);
+  });
+  assert.deepEqual(calls.filter((c) => c.call === 'sessionEvents.record').map((c) => c.args[0]), [event]);
 });
