@@ -46,4 +46,4 @@ export function refreshAgents({ force = false } = {}): Promise<unknown> {
 /** The pushed updates, while the tab shows. True while connected. */
 export const useAgentStream = (): boolean => useEventStream('/api/agents/stream', {
   agents: (data) => queryClient.setQueryData(AGENTS_KEY, receive(data as AgentsData)),
-});
+}, { onMissed: () => void queryClient.invalidateQueries({ queryKey: AGENTS_KEY }) });

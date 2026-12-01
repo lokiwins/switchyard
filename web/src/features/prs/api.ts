@@ -31,7 +31,7 @@ export function usePrs() {
       queryClient.setQueryData(PRS_KEY, receive(data as PrsData));
     },
     failure: (data) => setStreamError((data as { error: string }).error),
-  });
+  }, { onMissed: () => void queryClient.invalidateQueries({ queryKey: PRS_KEY }) });
   const query = useQuery({
     queryKey: PRS_KEY,
     queryFn: ({ signal }) => fetchPrs(false, signal),
