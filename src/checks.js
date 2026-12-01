@@ -54,8 +54,12 @@ export function runShellCommand({ command, cwd, timeoutMs, onOutput }) {
  * @param {{ file?: { read, write }, settings: () => { commands: Record<string, { name: string, command: string }[]>, timeoutMs: number },
  *   getState: () => Promise<{ repos: object[] }>, runCommand?: Function, git?: Function, now?: () => number, onChange?: () => void }} deps
  */
+// A kept fingerprint is taken again after this long anyway, in case the watcher missed a change (as the status tracker does).
+const PRINT_MAX_AGE_MS = 5 * 60_000;
+
 export function createChecks({
   file = createJsonFile(defaultStoreDir(), FILE), settings, getState, runCommand = runShellCommand, git = runGit, now = Date.now, onChange = () => {},
+  changeMark = () => null,
 }) {
   // { [worktree path]: { [check name]: result } }
   let results = null;
@@ -94,6 +98,22 @@ export function createChecks({
       git(['-C', path, 'status', '--porcelain', '--untracked-files=all']),
     ]);
     return createHash('sha1').update(head.trim()).update('\0').update(status).digest('hex');
+  }
+
+  // Fingerprints for the out-of-date check, by worktree: reused while the status tracker saw no change there.
+  const kept = new Map(); // path -> { print, mark, at }
+
+  /** The worktree's fingerprint now, without git when `changeMark` says nothing changed since it was taken. */
+  async function currentPrint(path) {
+    const mark = changeMark(path);
+    const last = kept.get(path);
+    if (mark !== null && last?.mark === mark && now() - last.at < PRINT_MAX_AGE_MS) return last.print;
+    const takenAt = now();
+    const print = await fingerprint(path).catch(() => null);
+    // The mark from before git ran: a change during it makes the next look take it again.
+    if (mark === null || print === null) kept.delete(path);
+    else kept.set(path, { print, mark, at: takenAt });
+    return print;
   }
 
   const set = (path, name, result) => { results[path] = { ...results[path], [name]: result }; };
@@ -207,9 +227,11 @@ export function createChecks({
     await load();
     const known = repos ?? (await getState()).repos;
     const commands = settings().commands;
+    const paths = new Set(known.flatMap((repo) => repo.worktrees.map((w) => w.path)));
+    [...kept.keys()].filter((path) => !paths.has(path)).forEach((path) => kept.delete(path));
     const prints = new Map();
     const printOf = (path) => {
-      if (!prints.has(path)) prints.set(path, fingerprint(path).catch(() => null));
+      if (!prints.has(path)) prints.set(path, currentPrint(path));
       return prints.get(path);
     };
     const entries = await Promise.all(known.flatMap((repo) => repo.worktrees.map(async ({ path }) => {

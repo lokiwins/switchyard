@@ -235,10 +235,17 @@ export function createStatusTracker({
     watchers.clear();
   }
 
+  /**
+   * Where a worktree's changes are up to: the same value while nothing in it
+   * (or its repo's refs) has changed, a new one after. Null for a worktree it
+   * doesn't watch, whose changes it could miss.
+   */
+  const changeMark = (path) => (layout.worktrees.includes(path) && isWatched(path) ? changedAt.get(path) ?? 0 : null);
+
   /** Call `listener(mainPath)` when one of a repo's refs or HEADs changes, as a commit does; the index and edits don't count. */
   const onRefsChanged = (listener) => { refListeners.push(listener); };
 
   return {
-    track, statuses, branchRefs, takeWorktreeListChanges, onRefsChanged, close,
+    track, statuses, branchRefs, takeWorktreeListChanges, onRefsChanged, changeMark, close,
   };
 }
