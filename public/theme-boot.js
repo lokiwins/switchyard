@@ -18,7 +18,7 @@
   /** This browser's own choice: { theme?, mode? }, each only if it's one switchyard knows. */
   function own() {
     var saved = unsaved;
-    try { saved = JSON.parse(window.localStorage.getItem(KEY)) || unsaved; } catch (e) { /* blocked or garbled */ }
+    try { saved = JSON.parse(window.localStorage.getItem(KEY)) || unsaved; } catch { /* blocked or garbled */ }
     var choice = {};
     if (saved && known(saved.theme, SETUP.themes)) choice.theme = saved.theme;
     if (saved && known(saved.mode, SETUP.modes)) choice.mode = saved.mode;
@@ -59,7 +59,7 @@
       if (empty) window.localStorage.removeItem(KEY);
       else window.localStorage.setItem(KEY, JSON.stringify(next));
       unsaved = null;
-    } catch (e) {
+    } catch {
       unsaved = empty ? null : next;
     }
     apply();

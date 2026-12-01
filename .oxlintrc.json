@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // oxlint, not ESLint: typescript-eslint doesn't support TypeScript 7 yet, and oxlint reads TypeScript itself.
+  "plugins": ["eslint", "typescript", "react", "import", "oxc", "promise", "node", "vitest", "unicorn"],
+  // Code that is most likely wrong; style is left alone.
+  "categories": { "correctness": "error" },
+  "env": { "node": true, "browser": true, "es2024": true },
+  "ignorePatterns": ["dist/**", "node_modules/**"],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "warn",
+    "eslint/preserve-caught-error": "error",
+    // `const { left, ...rest } = x` is how a field is dropped; a default that ignores its argument names it _like this.
+    "eslint/no-unused-vars": ["error", { "ignoreRestSiblings": true, "argsIgnorePattern": "^_" }],
+    // Terminal escapes (colours, cursor moves) are control characters, and reading them is the point.
+    "eslint/no-control-regex": "off",
+    // Vitest's expect takes a message as well: expect(value, 'which one').
+    "vitest/valid-expect": ["error", { "maxArgs": 2 }],
+    "vitest/require-mock-type-parameters": "off"
+  }
+}

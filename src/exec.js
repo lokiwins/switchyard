@@ -23,7 +23,7 @@ export function run(cmd, args, { cwd, env, timeout = DEFAULT_TIMEOUT_MS, encodin
 
 /** Map over items with at most `limit` promises in flight, preserving order. */
 export async function mapLimit(items, limit, fn) {
-  const results = new Array(items.length);
+  const results = Array.from({ length: items.length });
   let next = 0;
   const worker = async () => {
     while (next < items.length) {

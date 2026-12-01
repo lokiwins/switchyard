@@ -234,7 +234,7 @@ export function paneVars(p: Palette): Record<string, string> {
   };
   return {
     ...derived,
-    ...(p.pane ?? {}),
+    ...p.pane,
     // How wells (inputs, code) darken, buttons lighten, and status text lifts off the glass.
     '--pane-shade': light ? '#64748b' : '#000000',
     '--pane-shine': '#ffffff',

@@ -78,7 +78,7 @@ async function startServer(dir, env, port) {
     await waitForServer(port, child);
   } catch (error) {
     child.kill();
-    throw new Error(`${error.message}\n${stderr}`);
+    throw new Error(`${error.message}\n${stderr}`, { cause: error });
   }
   return child;
 }

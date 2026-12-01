@@ -169,7 +169,7 @@ export function createStateService({
     }
     const load = () => github.fetchPrDetails([{ repo, number: pr.number }], settings.ci);
     const [detail] = await fromGithub(`checks:${repo}#${pr.number}`, CHECKS_TTL_MS, load, { ...scan, fallback: [] });
-    return { ...pr, ...(detail ?? {}) };
+    return { ...pr, ...detail };
   }
 
   async function buildWorktree({ repo, remote, worktree, status, refs, prs, liveSessions, hidden, scan, sync }) {

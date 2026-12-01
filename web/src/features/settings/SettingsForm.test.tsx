@@ -16,7 +16,7 @@ describe('settings fields', () => {
     form(<SelectSetting name="mode" label="Mode" options={[{ value: 'a', label: 'A' }]} />);
     const select = screen.getByRole('combobox');
     expect(classes(select)).toEqual(expect.arrayContaining(['pr-[30px]', 'bg-surface']));
-    expect(classes(select).some((c) => /^\[background:/.test(c))).toBe(false);
+    expect(classes(select).some((c) => c.startsWith('[background:'))).toBe(false);
   });
 
   it('a list is typed in the monospace face, and every field rings in the accent while typed in', () => {

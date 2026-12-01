@@ -105,9 +105,9 @@ const SECTION_KEYS = {
 const PROVIDER_IDS = SECTION_KEYS.providers.slice(1);
 const PROVIDER_KEYS = ['enabled', 'program', 'options'];
 // A program: a bare name found on PATH, or a full path; letters, digits and . _ - / only, so it's typed as is.
-const PROGRAM = /^(?:[A-Za-z0-9_][A-Za-z0-9._-]*|(?:~|)\/[A-Za-z0-9._\/-]+)$/;
+const PROGRAM = /^(?:[A-Za-z0-9_][A-Za-z0-9._-]*|(?:~|)\/[A-Za-z0-9._/-]+)$/;
 // An option is a plain word: nothing a shell would treat as quoting, expansion or another command.
-const OPTION_WORD = /^[A-Za-z0-9_@%+=:,.\/~-]+$/;
+const OPTION_WORD = /^[A-Za-z0-9_@%+=:,./~-]+$/;
 const MAX_OPTIONS_LENGTH = 500;
 // A repo's folder name, or a check's name: no spaces, as both are typed as keys.
 const CHECK_NAME = /^[A-Za-z0-9._-]{1,64}$/;
