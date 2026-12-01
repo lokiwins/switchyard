@@ -57,7 +57,11 @@ vi.mock('./xterm', () => ({ Terminal: xterm.FakeTerminal, FitAddon: xterm.FakeFi
 class FakeResizeObserver {
   static last: FakeResizeObserver | null = null;
   disconnected = false;
-  constructor(readonly changed: () => void) { FakeResizeObserver.last = this; }
+  readonly changed: () => void;
+  constructor(changed: () => void) {
+    this.changed = changed;
+    FakeResizeObserver.last = this;
+  }
   observe() {}
   disconnect() { this.disconnected = true; }
 }
@@ -287,7 +291,8 @@ describe('the stream ending', () => {
     expect(view.canReconnect.at(-1)).toBe(true);
     terminal.typed?.('x');
     await vi.advanceTimersByTimeAsync(0);
-    expect(posted('/api/terminal/input')).toEqual([], 'nothing is typed while disconnected');
+    // Nothing is typed while disconnected.
+    expect(posted('/api/terminal/input')).toEqual([]);
     live.reconnect();
     expect(stream()).not.toBe(first);
     expect(view.status.at(-1)).toBe('Connecting…');
