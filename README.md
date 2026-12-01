@@ -231,6 +231,7 @@ Every page is built with React from `web/`, in TypeScript. `shared/` holds the T
 - **Stack:** React 19 with the React compiler, TypeScript, Vite, Tailwind, [TanStack Query](https://tanstack.com/query) for data from the server, and [Zustand](https://zustand.docs.pmnd.rs) for the page's own state (filters, what's open, what you've typed). The server's data never goes into a Zustand store: the query cache is its one copy.
 - **Updates keep what you're doing.** Each answer from the server is shared structurally with the last, so a session that didn't change keeps the same object and its row isn't drawn again; rows are keyed by session, so a menu you have open, or text you're typing in one, stays as it is while the page updates. Menus are placed by [Radix](https://www.radix-ui.com/primitives/docs/components/popover); panes are native `<dialog>`s.
 - **No inline scripts or styles.** The build emits plain files the strict security policy allows.
+- **Log:** the server writes what went wrong to stderr through `src/log.js`, one timestamped `[switchyard]` line each; the same failure again within 10 minutes is counted, not repeated. Expected misses (a file that isn't there, tmux not running) aren't logged.
 - **Tests:** the server's are under `test/` (`node --test`); the pages' and `shared/`'s sit next to the code they test (Vitest).
 
 ```bash

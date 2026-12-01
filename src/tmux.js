@@ -3,6 +3,7 @@ import { delimiter, join } from 'node:path';
 import { ActionError } from './errors.js';
 import { run } from './exec.js';
 import { shellQuoteAlways } from './shell.js';
+import { log } from './log.js';
 
 /*
  * Drives the tmux windows switchyard starts: one session, a window (tab) per
@@ -100,6 +101,9 @@ function parseNewWindow(text) {
   return { window, pane };
 }
 
+/** Whether tmux failed because it isn't installed or no server is running: nothing to list, not a fault. */
+const tmuxAbsent = (error) => error.code === 'ENOENT' || /ENOENT|no server running|error connecting to/.test(error.message);
+
 export function createTmux({ exec = run, locate = () => findOnPath('tmux'), socket = null } = {}) {
   // The server every command goes to: this client's socket, or tmux's default.
   const on = (args) => (socket ? ['-S', socket, ...args] : args);
@@ -137,7 +141,8 @@ export function createTmux({ exec = run, locate = () => findOnPath('tmux'), sock
     async listPanes() {
       try {
         return parsePanes(await exec('tmux', on(['list-panes', '-a', '-F', PANE_FORMAT])), socket);
-      } catch {
+      } catch (error) {
+        if (!tmuxAbsent(error)) log.warn('listing tmux panes', error);
         return new Map();
       }
     },
@@ -264,7 +269,8 @@ export function createTmux({ exec = run, locate = () => findOnPath('tmux'), sock
           const [tty, controlMode] = line.split('\t');
           return tty && controlMode === '1' ? [tty] : [];
         });
-      } catch {
+      } catch (error) {
+        if (!tmuxAbsent(error) && !/can't find session/.test(error.message)) log.warn('listing tmux clients', error);
         return [];
       }
     },

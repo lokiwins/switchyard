@@ -9,6 +9,7 @@ import { lastReplyText, summarizeFile, transcriptDirName } from './claude-transc
 import { createHostDetector } from './host.js';
 import { createProcessStarts, isProcessAlive, startTimesMatch } from './process.js';
 import { parseScreenPrompt } from './screen-prompt.js';
+import { log } from '../log.js';
 
 export { summarizeTranscript, transcriptDirName } from './claude-transcript.js';
 
@@ -152,7 +153,9 @@ export function createClaudeProvider({
       replies.set(file, { size, text });
       if (replies.size > MAX_REPLIES_KEPT) replies.delete(replies.keys().next().value);
       return text;
-    } catch {
+    } catch (error) {
+      // A transcript that's gone has no reply.
+      if (error.code !== 'ENOENT') log.warn(`reading the last reply in ${file}`, error);
       return null;
     }
   }
@@ -164,7 +167,9 @@ export function createClaudeProvider({
       const summary = cached?.size === size ? cached.summary : await summarizeFile(file);
       if (cached?.size !== size) summaries.set(file, { size, summary });
       return withEvents(basename(file, '.jsonl'), summary);
-    } catch {
+    } catch (error) {
+      // A transcript deleted since it was listed is left out.
+      if (error.code !== 'ENOENT') log.warn(`reading ${file}`, error);
       return null;
     }
   }

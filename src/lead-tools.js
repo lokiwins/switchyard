@@ -1,6 +1,7 @@
 import { ActionError } from './errors.js';
 import { taskWorktrees } from './task-links.js';
 import { gitReport as readGitReport } from './worker-report.js';
+import { log } from './log.js';
 
 /*
  * What a lead's Claude can do through switchyard's MCP server (see
@@ -129,7 +130,7 @@ export function createLeadTools({
       return { id: worker.id, title: worker.title, repo: repo.name, branch: started.branch, path: started.path };
     } catch (error) {
       // So a retry doesn't leave two subtasks for the one worker.
-      await taskHub.remove({ id: worker.id }).catch(() => {});
+      await taskHub.remove({ id: worker.id }).catch((error) => log.warn('removing a worker that failed to start', error));
       throw error;
     }
   }

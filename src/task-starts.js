@@ -1,4 +1,5 @@
 import { ActionError } from './errors.js';
+import { log } from './log.js';
 
 /*
  * Tasks just started from New task, watched until their Claude session shows
@@ -134,7 +135,7 @@ export function createTaskStarts({ tmux, onChange, now = Date.now, timers = glob
 
   function startTimer() {
     if (timer || !watching()) return;
-    timer = timers.setInterval(() => { tick().catch(() => {}); }, WATCH_EVERY_MS);
+    timer = timers.setInterval(() => { tick().catch((error) => log.warn('watching tasks that are starting', error)); }, WATCH_EVERY_MS);
     timer?.unref?.();
   }
 

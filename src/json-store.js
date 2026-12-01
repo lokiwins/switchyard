@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { log } from './log.js';
 
 /*
  * switchyard's own files, outside the checkout: the task tools' token and
@@ -34,22 +35,20 @@ function parseObject(text) {
   }
 }
 
-const warnOnStderr = (message) => process.stderr.write(`[switchyard] ${message}\n`);
-
 /**
  * One JSON file in `dir`, written whole. A missing file reads as {}. A damaged one
  * (not JSON, or not an object) is moved aside to `<name>.damaged-<time>` with a
  * warning before reading as {}, so the next write cannot destroy what it held.
  * Any other read error (permissions, say) is thrown, never mistaken for empty.
  */
-export function createJsonFile(dir, name, { now = Date.now, warn = warnOnStderr } = {}) {
+export function createJsonFile(dir, name, { now = Date.now, logger = log } = {}) {
   const file = join(dir, name);
 
   async function moveAside() {
     const aside = `${file}.damaged-${new Date(now()).toISOString().replaceAll(':', '-')}`;
     try {
       await rename(file, aside);
-      warn(`${file} was damaged; it was moved to ${aside} and is started afresh`);
+      logger.warn(`reading ${name}`, `${file} was damaged; it was moved to ${aside} and is started afresh`);
     } catch (error) {
       if (error.code !== 'ENOENT') throw error; // another read already moved it
     }

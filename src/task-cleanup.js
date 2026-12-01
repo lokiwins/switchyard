@@ -1,6 +1,7 @@
 import { ActionError } from './errors.js';
 import { run } from './exec.js';
 import { attachedSessionIds, taskWorktrees } from './task-links.js';
+import { log } from './log.js';
 
 /*
  * When a task is marked done or dropped, or deleted, its work is put away:
@@ -87,7 +88,9 @@ export function createTaskCleanup({
     // No --force: git refuses too if anything turned up since.
     await gitIn(repo.mainPath, ['worktree', 'remove', worktree.path]);
     // A merged PR's branch goes, as Clean up does it; any other branch stays.
-    if (worktree.pr?.state === 'MERGED' && worktree.branch) await gitIn(repo.mainPath, ['branch', '-D', worktree.branch]).catch(() => {});
+    if (worktree.pr?.state === 'MERGED' && worktree.branch) {
+      await gitIn(repo.mainPath, ['branch', '-D', worktree.branch]).catch((error) => log.warn(`deleting merged branch ${worktree.branch}`, error));
+    }
     return { removed: worktree.path };
   }
 

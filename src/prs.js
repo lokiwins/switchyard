@@ -2,6 +2,7 @@ import { ActionError } from './errors.js';
 import { isCopilotLogin, requestCopilotReview } from './github.js';
 import { BACKGROUND_FACTOR, RETURN_FRESH_MS, createPrSync } from './pr-sync.js';
 import { DEFAULT_SETTINGS } from './settings.js';
+import { log } from './log.js';
 
 // How often the scheduler looks for due refreshes, and how long a page or badge
 // request keeps it running once no PR page stream is open.
@@ -180,8 +181,9 @@ export function createPrService({
           try {
             const page = await build();
             listeners.forEach((listener) => listener(page));
-          } catch {
+          } catch (error) {
             // A failed rebuild leaves streams on their last page; the next change retries.
+            log.warn('rebuilding the PRs page', error);
           }
         } while (changedAgain);
       } finally {

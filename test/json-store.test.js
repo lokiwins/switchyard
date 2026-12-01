@@ -4,13 +4,14 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createJsonFile } from '../src/json-store.js';
+import { createLogger } from '../src/log.js';
 
 const NOW = Date.UTC(2026, 11, 1, 9, 30);
 
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'switchyard-store-'));
   const warnings = [];
-  const store = createJsonFile(dir, 'tasks.json', { now: () => NOW, warn: (message) => warnings.push(message) });
+  const store = createJsonFile(dir, 'tasks.json', { now: () => NOW, logger: createLogger({ write: (text) => warnings.push(text) }) });
   return { dir, store, warnings, file: join(dir, 'tasks.json') };
 }
 

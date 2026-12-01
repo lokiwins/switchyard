@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { ActionError } from './errors.js';
 import { run } from './exec.js';
 import { createJsonFile, defaultStoreDir } from './json-store.js';
+import { log } from './log.js';
 
 /*
  * Run check: a worktree's repo has named checks in Settings › Checks (say
@@ -86,7 +87,7 @@ export function createChecks({
   function save() {
     const snapshot = { checks: results };
     saving = saving.then(() => file.write(snapshot)).catch((error) => {
-      process.stderr.write(`[switchyard] saving check results: ${error.message}\n`);
+      log.warn('saving check results', error);
     });
     return saving;
   }

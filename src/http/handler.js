@@ -8,6 +8,7 @@ import { sendJson, sendActionError, sendConditional, sendThemeBoot, sendBuilt } 
 import { handlePost } from './post-routes.js';
 import { navFor, agentsPayload, tasksPayload, hubPayload, githubRepoChoices } from './payloads.js';
 import { streamAgents, streamGraph, streamPrs, streamTerminal } from './streams.js';
+import { log } from '../log.js';
 
 // The HTTP handler: refuses other hosts, then sends each request to its POST action, stream or GET answer.
 // server.js builds the services it's given; tests give it stand-ins (see test/http-handler.test.js).
@@ -59,7 +60,7 @@ export function createHandler(services) {
       const force = url.searchParams.get('refresh') === '1';
       if (url.pathname === '/api/state') {
         prService.markActive();
-        const [data, hubTasks] = await Promise.all([stateService.getState({ force }), services.taskHub.list().catch(() => [])]);
+        const [data, hubTasks] = await Promise.all([stateService.getState({ force }), services.taskHub.list().catch((error) => { log.warn('reading your tasks', error); return []; })]);
         // Each worktree's task, or whether one can be made from it (a long-lived branch needs a session to save).
         const repos = worktreeHubTasks(data.repos, hubTasks).map((repo) => ({
           ...repo, worktrees: repo.worktrees.map((w) => ({ ...w, canMakeTask: services.taskSources.canMake(w) })),

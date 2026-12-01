@@ -1,6 +1,7 @@
 import { assertToken, createClickUp } from './clickup.js';
 import { ActionError } from './errors.js';
 import { createJsonFile, defaultStoreDir } from './json-store.js';
+import { log } from './log.js';
 
 /*
  * The trackers the Tasks page imports tickets from. ClickUp connects with a
@@ -166,7 +167,7 @@ export function createTaskTools({
       const cached = cache && cache.workspaceId === clickup.workspaceId ? cache : null;
       if (force || !cached) return fetchTasks(clickup);
       // An old list is answered at once, and a fresh one fetched behind it for the next ask.
-      if (now() - cached.fetchedAt >= ttlMs) fetchTasks(clickup).catch(() => {});
+      if (now() - cached.fetchedAt >= ttlMs) fetchTasks(clickup).catch((error) => log.warn('refreshing your ClickUp tasks', error));
       return cached.result;
     },
 

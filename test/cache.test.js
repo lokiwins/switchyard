@@ -70,3 +70,31 @@ test('reload waits out a load already under way, since it may predate a change, 
   assert.equal(await reloaded, 'after');
   assert.equal(cache.peek('k'), 'after');
 });
+
+test('a failed refresh that serves the last value is logged, since its caller never hears of it', async () => {
+  const cache = createSwrCache({ now: fakeClock().now });
+  await cache.get('pr-lists', 1000, async () => 'good');
+  const written = [];
+  const write = process.stderr.write;
+  process.stderr.write = (text) => { written.push(String(text)); return true; };
+  try {
+    await cache.get('pr-lists', 1000, async () => { throw new Error('gh exited with 1'); }, { force: true });
+  } finally {
+    process.stderr.write = write;
+  }
+  assert.equal(written.length, 1);
+  assert.match(written[0], /\[switchyard\] refreshing pr-lists: gh exited with 1\n$/);
+});
+
+test('a failed first load is thrown to its caller, not logged here', async () => {
+  const cache = createSwrCache({ now: fakeClock().now });
+  const written = [];
+  const write = process.stderr.write;
+  process.stderr.write = (text) => { written.push(String(text)); return true; };
+  try {
+    await assert.rejects(cache.get('first', 1000, async () => { throw new Error('offline'); }), /offline/);
+  } finally {
+    process.stderr.write = write;
+  }
+  assert.deepEqual(written, []);
+});

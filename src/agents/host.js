@@ -1,4 +1,5 @@
 import { run } from '../exec.js';
+import { log } from '../log.js';
 
 const MAX_ANCESTRY = 25;
 
@@ -90,7 +91,8 @@ export function createHostDetector({ listTmuxPanes = async () => new Map(), proc
         return table.has(pid) ? [[pid, processFacts(pid, table)]] : [];
       }));
       return new Map(pids.map((pid) => [pid, known.has(pid) ? hostFor(known.get(pid), panes) : null]));
-    } catch {
+    } catch (error) {
+      log.warn('finding where sessions run', error);
       return new Map();
     }
   };

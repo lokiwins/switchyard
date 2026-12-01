@@ -10,6 +10,7 @@ import { createJsonFile, writePrivateFile } from './json-store.js';
 import { parsePrRef } from './prs.js';
 import { REVIEWER_SETTINGS } from './review.js';
 import { freeWindowName, runInWindow } from './task-session.js';
+import { log } from './log.js';
 
 /*
  * PR review: a read-only Claude reviews a pull request that asks for your
@@ -187,7 +188,7 @@ export function createPrReviews({
 
   async function discardReview(review, repos) {
     const session = liveSession(repos, review);
-    if (session) await endSession({ sessionId: session.sessionId }).catch(() => {});
+    if (session) await endSession({ sessionId: session.sessionId }).catch((error) => log.warn('ending a PR review\'s session', error));
     // Its repo as saved: a repo no longer in your folders still has its checkout removed.
     await removeCheckout(review.mainPath ?? repoFor(repos, review)?.mainPath ?? null, review);
     const { [keyOf(review)]: _gone, ...rest } = await load();
@@ -221,7 +222,7 @@ export function createPrReviews({
       });
     }
     const headSha = await checkOut(repo, ref, pr, path).catch(async (error) => {
-      if (!saved) await removeCheckout(repo.mainPath, { ...ref, path }).catch(() => {});
+      if (!saved) await removeCheckout(repo.mainPath, { ...ref, path }).catch((error) => log.warn(`removing ${path} after its review failed to start`, error));
       throw error instanceof ActionError ? error : new ActionError(409, `Could not check out ${key}: ${error.message}`);
     });
 
@@ -247,8 +248,8 @@ export function createPrReviews({
     } catch (error) {
       // Nothing left half done: a new checkout goes, and a review that was there before is kept as it was.
       const { [key]: _started, ...rest } = await load();
-      await save(saved ? { ...rest, [key]: saved } : rest).catch(() => {});
-      if (!saved) await removeCheckout(repo.mainPath, { ...ref, path }).catch(() => {});
+      await save(saved ? { ...rest, [key]: saved } : rest).catch((error) => log.warn('saving PR reviews', error));
+      if (!saved) await removeCheckout(repo.mainPath, { ...ref, path }).catch((error) => log.warn(`removing ${path} after its review failed to start`, error));
       throw error instanceof ActionError ? error : new ActionError(500, `Could not start the reviewer of ${key}: ${error.message}`);
     }
   }
@@ -295,7 +296,7 @@ export function createPrReviews({
           // Read in its turn: a Discard just before may have taken it.
           const review = (await load())[key];
           if (!review) return;
-          const state = await fetchState(review).catch(() => null);
+          const state = await fetchState(review).catch((error) => { log.warn(`checking whether ${key} is still open`, error); return null; });
           if (!state || state === 'OPEN') return;
           result.removed.push(await discardReview(review, await getRepos()));
         }).catch((error) => result.errors.push(`${key}: ${error.message}`));

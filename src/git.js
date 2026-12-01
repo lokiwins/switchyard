@@ -1,6 +1,7 @@
 import { readdir, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { mapLimit, run } from './exec.js';
+import { log } from './log.js';
 
 const GIT_CONCURRENCY = 8;
 
@@ -73,7 +74,10 @@ async function gitDirKind(dir) {
 
 async function listCandidateRepos(roots) {
   const perRoot = await Promise.all(roots.map(async (root) => {
-    const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
+    const entries = await readdir(root, { withFileTypes: true }).catch((error) => {
+      log.warn(`looking for repos in ${root}`, error);
+      return [];
+    });
     const dirs = [root, ...entries.filter((e) => e.isDirectory()).map((e) => join(root, e.name))];
     const kinds = await Promise.all(dirs.map(gitDirKind));
     return dirs.map((dir, i) => ({ dir, kind: kinds[i] })).filter((c) => c.kind);

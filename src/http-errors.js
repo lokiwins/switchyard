@@ -1,4 +1,5 @@
 import { ActionError } from './errors.js';
+import { log } from './log.js';
 
 /*
  * What a failed request answers. An ActionError is a refusal the page should
@@ -7,11 +8,9 @@ import { ActionError } from './errors.js';
  */
 export const UNEXPECTED = 'Something went wrong in switchyard; the details are in its log';
 
-const logToStderr = (line) => process.stderr.write(`${line}\n`);
-
 /** The status and JSON body for `error`; `label` (the request) heads its log line. */
-export function errorReply(error, { label, log = logToStderr }) {
+export function errorReply(error, { label, logger = log }) {
   if (error instanceof ActionError) return { status: error.status, body: { success: false, error: error.message } };
-  log(`[switchyard] ${label}: ${error?.stack ?? error}`);
+  logger.fault(label, error);
   return { status: 500, body: { success: false, error: UNEXPECTED } };
 }

@@ -6,6 +6,7 @@ import { run } from './exec.js';
 import { TASK_SESSION, runInWindow } from './task-session.js';
 import { hasControlCharacters, windowNameFor } from './tmux.js';
 import { WORKER_MODES } from './settings.js';
+import { log } from './log.js';
 
 // git's own check runs too; this keeps names to characters that need no quoting anywhere.
 const BRANCH_PATTERN = /^(?![-./])[A-Za-z0-9._/-]{1,100}(?<![./])$/;
@@ -91,7 +92,10 @@ export function createTaskService({
       return 'HEAD';
     }
     const [remote, ...rest] = remoteHead.split('/');
-    await gitIn(dir, ['fetch', '--quiet', remote, rest.join('/')], { timeout: FETCH_TIMEOUT_MS, env: NO_PROMPT_ENV }).catch(() => {});
+    await gitIn(dir, ['fetch', '--quiet', remote, rest.join('/')], { timeout: FETCH_TIMEOUT_MS, env: NO_PROMPT_ENV }).catch((error) => {
+      // Offline, say: the task starts from what's here.
+      log.warn(`fetching ${remoteHead} before starting a task`, error);
+    });
     return remoteHead;
   }
 
@@ -138,7 +142,7 @@ export function createTaskService({
 
   /** Undo a half-started task so a retry starts clean; the branch is kept, and a retry checks it out. */
   async function rollBack(dir, path) {
-    await gitIn(dir, ['worktree', 'remove', path]).catch(() => {});
+    await gitIn(dir, ['worktree', 'remove', path]).catch((error) => log.warn(`removing ${path} after its task failed to start`, error));
   }
 
   /** Open the task's window and start the agent in it; on failure, remove the worktree too, so a retry starts clean. */
