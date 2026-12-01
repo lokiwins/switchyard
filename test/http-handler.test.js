@@ -166,10 +166,24 @@ test('a body that is not JSON is a 400, and one too big a 413, before the servic
   await withServer(services, async ({ post }) => {
     const bad = await post('/api/terminal/focus', '{not json');
     assert.equal(bad.status, 400);
-    const big = await post('/api/terminal/focus', { text: 'x'.repeat(8 * 1024) });
+    const big = await post('/api/terminal/focus', { text: 'x'.repeat(200 * 1024) });
     assert.equal(big.status, 413);
   });
   assert.deepEqual(calls, []);
+});
+
+test('a body as big as the longest field a service accepts gets through', async () => {
+  const { services, calls } = fakeServices();
+  await withServer(services, async ({ post }) => {
+    // Settings' PR review instructions are up to 20,000 characters, sent with the rest of the form;
+    // each character can take 4 bytes.
+    const settings = await post('/api/settings/save', { prReview: { instructions: '🔍'.repeat(20_000) }, roots: ['/code'] });
+    assert.equal(settings.status, 200);
+    // A task's notes are up to 10,000 characters.
+    const task = await post('/api/hub/tasks/update', { id: 't1', notes: 'é'.repeat(10_000) });
+    assert.equal(task.status, 200);
+  });
+  assert.deepEqual(calls.map((c) => c.call), ['settingsService.save', 'taskHub.update']);
 });
 
 test('a hook sent from a browser (with an Origin) is refused', async () => {

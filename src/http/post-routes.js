@@ -7,7 +7,9 @@ import { SECURITY_HEADERS, sendJson, sendActionError } from './respond.js';
 
 // The POSTs: the page's actions (same-origin JSON only) and the hooks Claude Code sends (never from a browser).
 
-const MAX_BODY_BYTES = 4 * 1024;
+// Room for the longest field an action takes (Settings' PR review instructions, 20,000 characters,
+// with the rest of the form) at 4 bytes a character; it only bounds what one request can make the server hold.
+const MAX_BODY_BYTES = 128 * 1024;
 
 // A hook payload carries the whole tool input, e.g. a file Claude wants to write. A bigger one
 // is refused, which leaves that prompt to the terminal.
