@@ -1,12 +1,17 @@
+import { createIdleMap } from './idle-map.js';
 import { log } from './log.js';
+
+// A key nobody has read in this long is forgotten (a merged PR's checks, say); every TTL here is far shorter.
+const IDLE_MS = 60 * 60_000;
 
 /**
  * Stale-while-revalidate cache. The first call for a key waits for `load`;
  * afterwards the last good value is returned immediately and refreshed in the
- * background once it is older than `ttlMs`.
+ * background once it is older than `ttlMs`. A key not read for an hour is
+ * forgotten, so keys for things that have gone don't pile up.
  */
 export function createSwrCache({ now = Date.now } = {}) {
-  const entries = new Map();
+  const entries = createIdleMap({ idleMs: IDLE_MS, now });
 
   function refresh(key, load) {
     const existing = entries.get(key);

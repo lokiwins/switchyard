@@ -52,10 +52,21 @@ export function createCheckTriggers({ checks, listTasks, headOf = headOfWorktree
     if (!heads.has(path)) heads.set(path, await headOf(path).catch(() => null));
   }
 
+  /**
+   * Forget worktrees no longer watched (their task closed, or they've gone): watched again later, what was
+   * learned before (busy then, an old HEAD) would look like a turn or commit that happened while unwatched.
+   */
+  function forgetUnwatched(list) {
+    const paths = new Set(list.map(({ worktree }) => worktree.path));
+    for (const map of [busyAt, heads]) for (const path of map.keys()) if (!paths.has(path)) map.delete(path);
+  }
+
   /** The agent feed's latest sessions view: a watched worktree that was busy and isn't has finished a turn. */
   const seen = (data) => inTurn(async () => {
     repos = data.repos ?? [];
-    for (const { worktree } of await watched()) {
+    const list = await watched();
+    forgetUnwatched(list);
+    for (const { worktree } of list) {
       const busy = isBusy(worktree);
       const was = busyAt.get(worktree.path);
       busyAt.set(worktree.path, busy);
