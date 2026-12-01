@@ -61,7 +61,8 @@ export function TasksPage() {
   const tools = useTaskTools();
   const fetching = useIsFetching({ queryKey: TASKS_KEY }) > 0;
   const setQuery = useTasksUi((s) => s.setQuery);
-  const query = useDeferredValue(useTasksUi((s) => s.query));
+  const typed = useTasksUi((s) => s.query);
+  const query = useDeferredValue(typed);
   useOpenFromLink(data);
   const errors = [
     ...(error ? [`Could not load your tasks: ${error.message}`] : []),
@@ -80,7 +81,7 @@ export function TasksPage() {
         <Panel id="tasks-title" title="Tasks" head={(
           <div className={filtersClass}>
             <span id="task-count" className="text-xs text-gray-500">{data?.tasks.length ? `${open} open` : ''}</span>
-            <SearchBox placeholder="Filter title, id, notes, link, branch…" label="Filter tasks" value={query} onChange={setQuery} />
+            <SearchBox placeholder="Filter title, id, notes, link, branch…" label="Filter tasks" value={typed} onChange={setQuery} />
           </div>
         )}>
           <div id="new-task"><NewTaskForm tasks={data?.tasks ?? []} onCreate={(fields) => createTask(fields)} /></div>
