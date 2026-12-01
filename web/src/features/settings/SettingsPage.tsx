@@ -192,7 +192,7 @@ function SettingsEditor({ view }: { view: SettingsView }) {
   const fields = edited ?? saved;
   const changed = hasChanges(fields, saved);
   const save = useMutation({
-    mutationFn: () => post<SettingsView>('/api/settings/save', editsFromFields(fields)),
+    mutationFn: () => post('/api/settings/save', editsFromFields(fields)),
     onSuccess: (next) => {
       queryClient.setQueryData(SETTINGS_KEY, (old: SettingsView | undefined) => ({ ...old, ...next }));
       setEdited(null);

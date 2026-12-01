@@ -19,7 +19,7 @@ const TRACKER_NAMES: Record<string, string> = { clickup: 'ClickUp', github: 'Git
 const trackerName = (tracker: string | null | undefined) => (tracker ? TRACKER_NAMES[tracker] : undefined);
 
 interface TicketStatus { name: string; color?: string | null }
-interface ReadTicket {
+export interface ReadTicket {
   supported?: true;
   tracker?: string;
   name?: string;
@@ -44,7 +44,7 @@ const StatusPill = ({ status }: { status: TicketStatus }) => (
 function StatusPicker({ link, ticket, statuses }: { link: string; ticket: ReadTicket; statuses: TicketStatus[] }) {
   const title = ticketTitle(ticket);
   const change = useMutation({
-    mutationFn: (status: string) => post<ReadTicket>('/api/hub/ticket/status', { url: link, status }),
+    mutationFn: (status: string) => post('/api/hub/ticket/status', { url: link, status }),
     onSuccess: (updated) => {
       toast(`${trackerName(ticket.tracker) ?? 'It'}: ${title} is now ${updated.status.name}`);
       queryClient.setQueryData(ticketKey(link), updated);

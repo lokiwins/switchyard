@@ -39,7 +39,7 @@ const answerTarget = (host: Host) => (host.kind === 'tmux' ? `its tmux window ${
 interface AnswerFields { number?: number; label?: string; text?: string; amend?: boolean; next?: boolean }
 
 async function answer(session: LiveSession, fields: AnswerFields): Promise<string> {
-  const { answered } = await post<{ answered: string }>('/api/terminal/answer', { sessionId: session.sessionId, question: session.screenPrompt?.question, ...fields });
+  const { answered } = await post('/api/terminal/answer', { sessionId: session.sessionId, question: session.screenPrompt?.question, ...fields });
   void announceChange();
   return answered;
 }

@@ -26,7 +26,7 @@ export function MakeTaskPane({ from }: { from: MakeTaskFrom }) {
   const draft = useQuery({ queryKey: ['task-draft', from], queryFn: ({ signal }) => getJson<Draft>(draftUrl(from), signal), staleTime: Infinity, retry: false });
   const save = async (fields: TaskPaneFields): Promise<boolean> => {
     try {
-      const created = await post<{ title: string }>('/api/hub/tasks/create', { ...fields, from });
+      const created = await post('/api/hub/tasks/create', { ...fields, from });
       toast(`Added task: ${created.title}`);
     } catch (error) {
       toast((error as Error).message);

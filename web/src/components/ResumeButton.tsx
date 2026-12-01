@@ -12,7 +12,7 @@ function ResumeAction({ session, caps }: { session: Resumable; caps: Capabilitie
   return (
     <ActionButton label="Resume" title={`Resume this session in ${resumeWhere(caps)}`}
       perform={async () => {
-        return resumedMessage(await post<{ window?: string; host?: string }>('/api/terminal/resume', { sessionId: session.sessionId }));
+        return resumedMessage(await post('/api/terminal/resume', { sessionId: session.sessionId }));
       }} />
   );
 }

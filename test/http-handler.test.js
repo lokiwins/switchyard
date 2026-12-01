@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
 import { createHandler } from '../src/http/handler.js';
 import { ActionError } from '../src/errors.js';
+import { POST_ROUTES } from '../src/http/post-routes.js';
+import { ACTION_BODIES } from '../shared/actions.ts';
 
 /*
  * The HTTP layer with stand-in services: every service method records its call
@@ -115,12 +117,57 @@ const DIRECT_ACTIONS = {
   '/api/task-tools/workspace': 'taskTools.chooseWorkspace',
 };
 
+// A body each page sends for each action (see web/src), so every schema is shown to take what the pages send.
+const PAGE_BODIES = {
+  '/api/prs/copilot-review': { repo: 'acme/shop', number: 12 },
+  '/api/prs/review': { repo: 'acme/shop', number: 12 },
+  '/api/prs/review/discard': { repo: 'acme/shop', number: 12 },
+  '/api/approvals/decide': { id: 'a1', behavior: 'deny', message: 'Use the other file' },
+  '/api/terminal/focus': { sessionId: 's1-abcdef' },
+  '/api/settings/save': { roots: ['/code'], agents: { stuckAfterMinutes: 'ten' }, providers: { default: 'claude', claude: { enabled: true, program: 'claude', options: '' } } },
+  '/api/terminal/show-sessions': {},
+  '/api/terminal/reply': { sessionId: 's1-abcdef', text: 'yes' },
+  '/api/terminal/interrupt': { sessionId: 's1-abcdef' },
+  '/api/terminal/end': { sessionId: 's1-abcdef' },
+  '/api/agents/hide': { sessionIds: ['s1-abcdef', 's2-abcdef'] },
+  '/api/agents/unhide': { sessionIds: ['s1-abcdef'] },
+  '/api/agents/trash': { sessionId: 's1-abcdef' },
+  '/api/agents/restore': { sessionId: 's1-abcdef' },
+  '/api/terminal/answer': { sessionId: 's1-abcdef', question: null, number: 2, label: 'Yes', text: 'and add tests', amend: true },
+  '/api/terminal/input': { token: null, data: 'ls\r' },
+  '/api/terminal/resize': { token: 't1', cols: 120, rows: 40 },
+  '/api/terminal/ack': { token: 't1', bytes: 4096 },
+  '/api/tasks/new': { repo: '/code/shop', branch: '', prompt: 'Fix the login page' },
+  '/api/tasks/trust': { path: '/code/shop-fix', trust: true },
+  '/api/worktrees/cleanup': { path: '/code/shop-fix' },
+  '/api/terminal/resume': { sessionId: 's1-abcdef' },
+  '/api/terminal/open': { path: '/code/shop-fix', launch: 'shell' },
+  '/api/hub/tasks/create': { title: 'Fix login', notes: '', dueOn: null, links: [], from: { worktree: '/code/shop-fix' } },
+  '/api/hub/tasks/update': { id: 't1', title: 'Fix login', notes: 'Both pages', dueOn: '2026-12-24', links: ['https://example.com/1'] },
+  '/api/hub/tasks/close': { id: 't1', as: 'done' },
+  '/api/hub/tasks/reopen': { id: 't1' },
+  '/api/hub/tasks/delete': { id: 't1' },
+  '/api/hub/tasks/worktree-choice': { path: '/code/shop-fix', keep: false },
+  '/api/hub/tasks/start': { id: 't1', repo: '/code/shop', lead: true },
+  '/api/hub/tasks/review': { id: 't1', path: '/code/shop-fix' },
+  '/api/checks/run': { path: '/code/shop-fix', name: 'test' },
+  '/api/hub/ticket/status': { url: 'https://github.com/acme/shop/issues/3', status: 'closed' },
+  '/api/task-tools/connect': { tool: 'clickup', token: 'pk_1_abc' },
+  '/api/task-tools/disconnect': { tool: 'clickup' },
+  '/api/task-tools/workspace': { tool: 'clickup', workspaceId: '9' },
+};
+
+test('every action has a schema for its body, and a body a page sends to try it with', () => {
+  assert.deepEqual(Object.keys(ACTION_BODIES).sort(), Object.keys(POST_ROUTES).sort());
+  assert.deepEqual(Object.keys(PAGE_BODIES).sort(), Object.keys(POST_ROUTES).sort());
+});
+
 test('each action passes its body to its service and answers with what that gives', async () => {
   const { services, calls } = fakeServices();
   await withServer(services, async ({ post }) => {
     for (const [path, call] of Object.entries(DIRECT_ACTIONS)) {
       calls.length = 0;
-      const body = { from: path };
+      const body = PAGE_BODIES[path];
       const res = await post(path, body);
       assert.equal(res.status, 200, path);
       assert.deepEqual(res.json, { success: true, data: { called: call } }, path);
@@ -148,10 +195,10 @@ test('a refusal is sent with its status and words; anything else is a 500 that s
   process.stderr.write = (text) => { logged.push(String(text)); return true; };
   try {
     await withServer(services, async ({ post }) => {
-      const refused = await post('/api/terminal/focus', {});
+      const refused = await post('/api/terminal/focus', PAGE_BODIES['/api/terminal/focus']);
       assert.equal(refused.status, 409);
       assert.deepEqual(refused.json, { success: false, error: 'That session has ended' });
-      const broken = await post('/api/terminal/end', {});
+      const broken = await post('/api/terminal/end', PAGE_BODIES['/api/terminal/end']);
       assert.equal(broken.status, 500);
       assert.doesNotMatch(broken.json.error, /secret/);
     });
@@ -184,6 +231,42 @@ test('a body as big as the longest field a service accepts gets through', async 
     assert.equal(task.status, 200);
   });
   assert.deepEqual(calls.map((c) => c.call), ['settingsService.save', 'taskHub.update']);
+});
+
+test('a body that is not the shape its action takes is a 400 naming the field, before the service runs', async () => {
+  const { services, calls } = fakeServices();
+  const cases = [
+    ['/api/terminal/focus', null, 'Expected a JSON object'],
+    ['/api/terminal/focus', ['s1'], 'Expected a JSON object'],
+    ['/api/terminal/focus', {}, 'Expected sessionId to be text'],
+    ['/api/terminal/focus', { sessionId: 7 }, 'Expected sessionId to be text'],
+    ['/api/terminal/focus', { sessionId: 's1-abcdef', force: true }, 'Unexpected field force'],
+    ['/api/hub/tasks/reopen', { id: { $ne: null } }, 'Expected id to be text'],
+    ['/api/agents/hide', { sessionIds: ['s1-abcdef', 2] }, 'Expected sessionIds.1 to be text'],
+    ['/api/prs/review', { repo: 'acme/shop', number: '12' }, 'Expected number to be a number'],
+    ['/api/hub/tasks/close', { id: 't1', as: 'later' }, 'Expected as to be one of: done, dropped'],
+    ['/api/terminal/resize', { token: 't1', cols: 120 }, 'Expected rows to be a number'],
+    ['/api/settings/save', [], 'Expected a JSON object'],
+  ];
+  await withServer(services, async ({ post }) => {
+    for (const [path, body, error] of cases) {
+      const res = await post(path, body);
+      assert.equal(res.status, 400, `${path} ${JSON.stringify(body)}`);
+      assert.equal(res.json.error, error, `${path} ${JSON.stringify(body)}`);
+    }
+  });
+  assert.deepEqual(calls, []);
+});
+
+test('a hook body that is not an object is a 400; other fields pass to the broker as sent', async () => {
+  const { services, calls } = fakeServices({ 'approvals.ask': () => ({ cancel() {}, decision: Promise.resolve(null) }) });
+  await withServer(services, async ({ send }) => {
+    const hook = (body) => send({ method: 'POST', path: '/hooks/permission-request', headers: { 'Content-Type': 'application/json' }, body });
+    assert.equal((await hook([])).status, 400);
+    const payload = { hook_event_name: 'PermissionRequest', session_id: 's1-abcdef', tool_name: 'Bash', tool_input: { command: 'ls' }, new_field: 1 };
+    assert.equal((await hook(payload)).status, 200);
+  });
+  assert.deepEqual(calls.map((c) => c.args[0]), [{ hook_event_name: 'PermissionRequest', session_id: 's1-abcdef', tool_name: 'Bash', tool_input: { command: 'ls' }, new_field: 1 }]);
 });
 
 test('a hook sent from a browser (with an Origin) is refused', async () => {

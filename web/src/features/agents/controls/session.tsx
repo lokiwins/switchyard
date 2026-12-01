@@ -77,7 +77,7 @@ export function EndMenu({ session }: { session: LiveSession }) {
   );
 }
 
-interface FocusResult { precision: string; window?: string; host?: string }
+export interface FocusResult { precision: string; window?: string; host?: string }
 
 /**
  * "Resume ▾" on a running session switchyard can't reach: no tab, window or
@@ -98,7 +98,7 @@ function TakeOverMenu({ session }: { session: LiveSession }) {
       </MenuHint>
       <ActionButton label="Resume here" title="End it where it runs, and resume it here" look={{ size: 'sm' }}
         onDone={() => setOpen(false)}
-        perform={async () => resumedMessage(await post<{ window?: string; host?: string }>('/api/terminal/resume', { sessionId: session.sessionId }))} />
+        perform={async () => resumedMessage(await post('/api/terminal/resume', { sessionId: session.sessionId }))} />
     </Menu>
   );
 }
@@ -113,7 +113,7 @@ export function JumpButton({ session }: { session: LiveSession }) {
       : host.kind === 'editor' ? `Bring the ${host.label} window for this folder forward`
         : `Bring ${host.label} to the front`;
   const jump = async () => {
-    const result = await post<FocusResult>('/api/terminal/focus', { sessionId: session.sessionId });
+    const result = await post('/api/terminal/focus', { sessionId: session.sessionId });
     if (result.precision === 'resumed') {
       return result.window
         ? `The session had closed, so it's resuming in tmux window ${result.window}`
@@ -144,7 +144,7 @@ export function ShowSessionsButton({ caps }: { caps: Capabilities }) {
   return (
     <ActionButton label="Show Terminal Sessions" look={{ variant: 'primary' }} title="Show every task's tmux window in iTerm, through its tmux integration"
       perform={async () => {
-        const result = await post<{ precision: string }>('/api/terminal/show-sessions', {});
+        const result = await post('/api/terminal/show-sessions', {});
         return result.precision === 'opened' ? 'Opening your terminal sessions in iTerm' : null;
       }} />
   );

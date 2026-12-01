@@ -2,6 +2,7 @@ import { openPane } from '../../stores/panes';
 import { changeTask } from './api';
 import { useTasksUi } from './store';
 import type { ShownTask, TaskFields } from './types';
+import type { ActionBody } from '../../../../shared/actions.ts';
 
 /*
  * What you can do to a task. A start or a close shows on its row at once,
@@ -20,7 +21,7 @@ async function closing(task: ShownTask, kind: 'done' | 'dropped' | 'delete', run
   }
 }
 
-export const createTask = (fields: TaskFields, extra: Record<string, unknown> = {}, label = 'Added') =>
+export const createTask = (fields: TaskFields, extra: Pick<ActionBody<'/api/hub/tasks/create'>, 'parentId' | 'from'> = {}, label = 'Added') =>
   changeTask('/api/hub/tasks/create', { ...fields, ...extra }, `${label}: ${fields.title.trim()}`);
 
 export const taskActions = {

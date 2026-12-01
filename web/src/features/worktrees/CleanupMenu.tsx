@@ -16,7 +16,7 @@ import { Button } from '../../components/Button';
  * nothing that isn't in the PR or on origin.
  */
 
-interface CleanupResult { removed: string; deletedBranch?: string | null; branchError?: string | null }
+export interface CleanupResult { removed: string; deletedBranch?: string | null; branchError?: string | null }
 
 const Mono = ({ text }: { text: string }) => <span className="font-mono text-xs">{text}</span>;
 
@@ -37,7 +37,7 @@ function outcome(result: CleanupResult, w: WorktreeRow): string {
 export function CleanupMenu({ repo, w }: { repo: RepoGroup; w: WorktreeRow }) {
   const [open, setOpen] = useState(false);
   const remove = useMutation({
-    mutationFn: () => post<CleanupResult>('/api/worktrees/cleanup', { path: w.path }),
+    mutationFn: () => post('/api/worktrees/cleanup', { path: w.path }),
     onSuccess: (result) => {
       setOpen(false);
       toast(outcome(result, w));
