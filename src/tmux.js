@@ -105,6 +105,7 @@ export function createTmux({ exec = run, locate = () => findOnPath('tmux'), sock
   const on = (args) => (socket ? ['-S', socket, ...args] : args);
   // As typed into a shell, for a terminal tab's command.
   const socketWords = socket ? ` -S ${shellQuoteAlways(socket)}` : '';
+  /** @param {string[]} args @param {{ fromNewTab?: boolean, encoding?: BufferEncoding | 'buffer' }} [options] */
   async function tmux(args, { fromNewTab = false, encoding } = {}) {
     try {
       return fromNewTab

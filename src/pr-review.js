@@ -85,7 +85,7 @@ function reviewPrompt(ref, title, file) {
 }
 
 /**
- * @param {{ getRepos: () => Promise<object[]>, tmux, provider: () => object, readReply: (cwd, sessionId) => Promise<string|null>,
+ * @param {{ getRepos: () => Promise<object[]>, tmux, provider: () => import('./agents/providers.js').AgentProvider, readReply: (cwd, sessionId) => Promise<string|null>,
  *   instructions: () => string, dir: string, endSession: (body) => Promise<unknown>, fetchPr?, fetchState?,
  *   starts?: { track }, limit?: { check }, withHooks?, rediscover?, newSessionId?, now?, gitEnv?: object }} deps
  *   `getRepos()` gives the repos as switchyard lists them, each with `github` (owner/name) and its worktrees' live sessions.
@@ -262,6 +262,7 @@ export function createPrReviews({
     /** For the PRs page: each PR's review status by "owner/name#number", and whether a repo is cloned here to review. */
     async forPage(repos) {
       const listed = repos ?? await getRepos();
+      /** @type {[string, unknown][]} */
       const entries = await Promise.all(Object.entries(await load()).map(async ([key, review]) => [key, await status(review, listed)]));
       const byKey = new Map(entries);
       const cloned = new Set(listed.map((repo) => repo.github).filter(Boolean));

@@ -59,7 +59,7 @@ const PRINT_MAX_AGE_MS = 5 * 60_000;
 
 export function createChecks({
   file = createJsonFile(defaultStoreDir(), FILE), settings, getState, runCommand = runShellCommand, git = runGit, now = Date.now, onChange = () => {},
-  changeMark = () => null,
+  changeMark = (/** @type {string} */ _path) => /** @type {number|null} */ (null),
 }) {
   // { [worktree path]: { [check name]: result } }
   let results = null;
@@ -222,6 +222,7 @@ export function createChecks({
    * checks are now, each saying whether it's out of date. Worktrees that are
    * gone, and checks the repo no longer has, are left out. `repos`, when the
    * caller has them, saves looking again.
+   * @param {{ repos?: object[] }} [options]
    */
   async function current({ repos } = {}) {
     await load();

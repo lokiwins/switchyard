@@ -19,7 +19,7 @@ const isBusy = (worktree) => (worktree.agents?.live ?? []).some((s) => s.status 
 
 /**
  * @param {{ checks: { watchedRepos: () => string[], autoRun: (args: { path: string, trigger: string }) => Promise<string[]> },
- *   listTasks: () => Promise<object[]>, headOf?: (path: string) => Promise<string> }} deps
+ *   listTasks: () => Promise<Record<string, any>[]>, headOf?: (path: string) => Promise<string> }} deps
  */
 export function createCheckTriggers({ checks, listTasks, headOf = headOfWorktree }) {
   const busyAt = new Map(); // worktree path -> busy at the last look

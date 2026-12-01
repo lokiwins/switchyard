@@ -60,7 +60,11 @@ function questionOf(lines) {
   return paragraph.join(' ') || null;
 }
 
-/** One numbered option: its label without any tick box, and whether the box is ticked (undefined without one). */
+/**
+ * One numbered option: its label without any tick box, and whether the box is ticked (undefined without one).
+ * @param {RegExpExecArray} match
+ * @param {{ amendable: boolean }} options
+ */
 function optionOf([, selected, number, rest], { amendable }) {
   const box = CHECKBOX.exec(rest);
   const label = box ? rest.slice(box[0].length) : rest;

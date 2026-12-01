@@ -103,9 +103,14 @@ function latestOf(...timestamps) {
 
 /**
  * @param {object} deps
+ * @param {ReturnType<typeof import('./live-config.js').createLiveConfig>} deps.config
+ * @param {ReturnType<typeof import('./agents/providers.js').createAgentProviders>} deps.agents
+ * @param {ReturnType<typeof import('./cache.js').createSwrCache>} deps.cache
+ * @param {ReturnType<typeof createStatusTracker>} [deps.statusTracker]
+ * @param {{ fetchBranchPrs: typeof fetchBranchPrs, fetchPrDetails: typeof fetchPrDetails, searchPrLists: typeof searchPrLists }} [deps.github]
  * @param {() => object|null} [deps.prSnapshot] The PR page's live sync (see pr-sync.js), whose
  *   details for your open PRs are reused here instead of being fetched a second time.
- * @param {(dir: string, listener: () => void) => object} [deps.watchRoot] Watches a root folder
+ * @param {(dir: string, listener: () => void) => import('node:fs').FSWatcher} [deps.watchRoot] Watches a root folder
  *   (fs.watch, not recursive), so a repo added or removed there is found without a periodic look.
  * @param {() => number} [deps.now] The clock, for how recently a root folder changed.
  * @param {() => Promise<Map<string, number>>} [deps.hiddenSessions] Ended sessions deleted from the lists, with when each ended.

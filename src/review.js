@@ -104,10 +104,10 @@ export function withReviews(tasks, statuses) {
 }
 
 /**
- * @param {{ taskHub: { list, noteReview }, tmux, provider: () => object, getRepos: () => Promise<object[]>,
- *   checkResults: (opts: { repos }) => Promise<object>, readSession: (cwd, sessionId) => Promise<object|null>,
+ * @param {{ taskHub: { list, noteReview }, tmux, provider: () => import('./agents/providers.js').AgentProvider, getRepos: () => Promise<object[]>,
+ *   checkResults: (opts: { repos }) => Promise<object>, readSession: (cwd, sessionId) => Promise<{ lastReply?: string|null }|null>,
  *   defaultBranch?: (mainPath: string) => Promise<string>, dir: string, newSessionId?: () => string, now?: () => number,
- *   starts?: { track }, limit?: { check } }} deps
+ *   starts?: { track }, limit?: { check }, withHooks?: (settings: object) => object }} deps
  */
 export function createReviews({
   taskHub, tmux, provider, getRepos, checkResults, readSession, defaultBranch = gitDefaultBranch, dir, newSessionId = randomUUID, now = Date.now,

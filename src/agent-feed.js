@@ -15,6 +15,10 @@ const GATHER_MS = 50;
  * Call `onChange` when anything in `dir` changes, at most once per `gatherMs`.
  * Returns a function that stops watching. A folder that can't be watched is
  * reported to `onError` and left to the poll.
+ * @param {string} dir
+ * @param {() => void} onChange
+ * @param {{ watchDir?: (dir: string, listener: () => void) => import('node:fs').FSWatcher, gatherMs?: number,
+ *   onError?: (error: unknown) => void }} [options]
  */
 export function watchFolder(dir, onChange, { watchDir = watch, gatherMs = GATHER_MS, onError = () => {} } = {}) {
   let timer = null;
@@ -43,6 +47,7 @@ export function watchFolder(dir, onChange, { watchDir = watch, gatherMs = GATHER
  * Subscribers get `load()`'s data after each `changed()`. Loads run one at a time; a change during a load starts another
  * when it finishes, so the last update always reflects the last change.
  * Nothing loads while no one is subscribed.
+ * @param {{ load: () => Promise<unknown>, onError?: (error: unknown) => void }} deps
  */
 export function createAgentFeed({ load, onError = () => {} }) {
   const subscribers = new Set();

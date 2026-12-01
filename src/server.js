@@ -95,7 +95,11 @@ function sendJson(res, status, body) {
 /** A refusal (an ActionError), sent as it is for the page to show. */
 const sendActionError = (res, error) => sendJson(res, error.status, { success: false, error: error.message });
 
-/** A 200 with its JSON body, or a 304 with none; both with the version headers. */
+/**
+ * A 200 with its JSON body, or a 304 with none; both with the version headers.
+ * @param {import('node:http').ServerResponse} res
+ * @param {{ status: number, headers: Record<string, string>, body?: string }} answer
+ */
 function sendConditional(res, { status, headers, body }) {
   const contentType = body === undefined ? {} : { 'Content-Type': 'application/json' };
   res.writeHead(status, { ...SECURITY_HEADERS, ...contentType, 'Cache-Control': 'no-store', ...headers });
@@ -291,7 +295,11 @@ function within(promise, ms) {
   return Promise.race([promise.catch(() => null), timeout]).finally(() => clearTimeout(timer));
 }
 
-/** Header badge counts, added to every page's data so the current page's badges are as fresh as the page. */
+/**
+ * Header badge counts, added to every page's data so the current page's badges are as fresh as the page.
+ * @param {{ stateService, prService }} services
+ * @param {{ state?: object, prs?: object }} [ready] Data the caller already has.
+ */
 async function navFor({ stateService, prService }, { state, prs } = {}) {
   const [sessions, prPage] = await Promise.all([
     state ?? within(stateService.getSessions(), NAV_WAIT_MS),
@@ -639,7 +647,7 @@ function followingTerminal(config) {
   config.onChange(({ settings }) => {
     current = createTerminal({ app: resolveTerminalApp(settings.terminal.app) });
   });
-  return new Proxy({}, { get: (_, key) => current[key] });
+  return /** @type {ReturnType<typeof createTerminal>} */ (new Proxy({}, { get: (_, key) => current[key] }));
 }
 
 async function main() {

@@ -10,6 +10,7 @@
 /**
  * A live session's alerts: `stuckAt` (when it counts as stuck, or null when it can't be: not working in
  * the foreground, or the alert is off), its `lastActivityAt`, and `contextHigh`.
+ * @param {Record<string, any>} session
  * @param {{ stuckAfterMs: number, contextAlertTokens: number }} settings Settings › Agents (0 turns each off).
  */
 export function sessionAlerts(session, { stuckAfterMs, contextAlertTokens }) {

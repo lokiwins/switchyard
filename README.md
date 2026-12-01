@@ -236,7 +236,7 @@ Every page is built with React from `web/`, in TypeScript. `shared/` holds the T
 ```bash
 npm run build      # web/ → dist/, which the server serves (npm ci runs it too)
 npm run dev:web    # the pages with hot reload on :5173, passing the API through to switchyard on :4477
-npm run typecheck
+npm run typecheck  # the pages (web/tsconfig.json), then the server's JavaScript against its JSDoc (tsconfig.json)
 npm test           # the server's tests (node:test), then the pages' (Vitest)
 ```
 
