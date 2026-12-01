@@ -1,3 +1,5 @@
+import { replaceEqualDeep } from '@tanstack/react-query';
+import { memo } from 'react';
 import { TrustButtons } from '../agents/controls/session';
 import type { Approval, Capabilities } from '../../lib/types';
 import { taskActions } from './actions';
@@ -61,7 +63,8 @@ const TITLE = [
 const titleClass = (state: string) => cx(TITLE, state === 'done' || state === 'dropped' ? 'text-gray-500' : 'text-gray-900', state === 'dropped' && 'line-through');
 
 export interface RowContext {
-  now: number;
+  /** Today's midnight: due dates are labelled by the day. */
+  today: number;
   caps: Capabilities;
   repos: { name: string; mainPath: string }[];
   approvals: Approval[];
@@ -112,8 +115,10 @@ function RowActions({ task, parent, context }: { task: ShownTask; parent: ShownT
   );
 }
 
-export function TaskRow({ task, parent = null, context }: { task: ShownTask; parent?: ShownTask | null; context: RowContext }) {
-  const due = rowDue(task, context.now);
+interface RowProps { task: ShownTask; parent?: ShownTask | null; context: RowContext }
+
+function Row({ task, parent = null, context }: RowProps) {
+  const due = rowDue(task, context.today);
   const subtasks = task.subtasks ?? [];
   // An open task's work can close it; not one already on its way out.
   const markAs = task.closedAs || task.closing ? null : { failedCheck: hasFailedCheck(task), close: (as: 'done' | 'dropped') => void taskActions.close(task, as) };
@@ -150,3 +155,14 @@ export function TaskRow({ task, parent = null, context }: { task: ShownTask; par
     </li>
   );
 }
+
+/** Equal in value, as TanStack Query compares what it keeps: the same object back means nothing in it differs. */
+const sameValue = (a: unknown, b: unknown): boolean => replaceEqualDeep(a, b) === a;
+
+/**
+ * A task's row, drawn again only when what it shows changed. The page rebuilds every task each time any of them
+ * changes (a poll, a check finishing); comparing by value keeps the others as they are. Times in a row that
+ * tick (a check's "2m ago") read the clock themselves.
+ */
+export const TaskRow = memo(Row, (before: RowProps, after: RowProps) =>
+  sameValue(before.task, after.task) && sameValue(before.parent ?? null, after.parent ?? null) && sameValue(before.context, after.context));

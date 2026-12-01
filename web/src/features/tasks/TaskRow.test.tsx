@@ -19,7 +19,7 @@ afterEach(cleanup);
 
 const classes = (el: Element | null | undefined) => (el?.getAttribute('class') ?? '').split(/\s+/);
 
-const CONTEXT: RowContext = { now: Date.parse('2026-11-20T12:00:00Z'), caps: { tmux: true } as Capabilities, repos: [{ name: 'shop', mainPath: '/code/shop' }], approvals: [] };
+const CONTEXT: RowContext = { today: new Date(2026, 10, 20).getTime(), caps: { tmux: true } as Capabilities, repos: [{ name: 'shop', mainPath: '/code/shop' }], approvals: [] };
 
 const task = (over: Partial<ShownTask> = {}): ShownTask => ({
   id: 'sy-abc123', title: 'Email a receipt', notes: 'After each charge', dueOn: null, links: [], work: [], state: 'not-started', start: null, ...over,
