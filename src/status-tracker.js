@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { mapLimit } from './exec.js';
 import { getBranchRefs as gitBranchRefs, getStatuses as gitStatuses } from './git.js';
+import { log } from './log.js';
 
 // Even with no file events, rerun git status this often, in case an event was missed.
 const RECHECK_MS = 5 * 60_000;
@@ -239,7 +240,8 @@ export function createStatusTracker({
     await mapLimit(stale, REFS_CONCURRENCY, async (repo) => {
       try {
         refReads.set(repo.mainPath, { refs: await getBranchRefs(repo.mainPath), readAt: startedAt, seenEvent });
-      } catch {
+      } catch (error) {
+        log.warn(`reading the branches of ${repo.mainPath}`, error);
         refReads.delete(repo.mainPath);
       }
     });

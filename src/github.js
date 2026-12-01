@@ -1,6 +1,7 @@
 import { mapLimit } from './exec.js';
 import { gh } from './gh.js';
 import { DEFAULT_SETTINGS } from './settings.js';
+import { log } from './log.js';
 
 const GH_CONCURRENCY = 4;
 // statusCheckRollup is expensive; requesting it for many PRs at once makes
@@ -190,7 +191,10 @@ async function fetchPrDetail({ repo, number }, ciSettings) {
 
 /** Fetch check status for each { repo, number }, in order. Failures resolve to null. */
 export function fetchPrDetails(refs, ciSettings = DEFAULT_SETTINGS.ci) {
-  return mapLimit(refs, GH_CONCURRENCY, (ref) => fetchPrDetail(ref, ciSettings).catch(() => null));
+  return mapLimit(refs, GH_CONCURRENCY, (ref) => fetchPrDetail(ref, ciSettings).catch((error) => {
+    log.warn(`reading ${ref.repo}#${ref.number}`, error);
+    return null;
+  }));
 }
 
 // The PR page's lists of open PRs, as GitHub search queries.

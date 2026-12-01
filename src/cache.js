@@ -1,3 +1,5 @@
+import { log } from './log.js';
+
 /**
  * Stale-while-revalidate cache. The first call for a key waits for `load`;
  * afterwards the last good value is returned immediately and refreshed in the
@@ -18,7 +20,11 @@ export function createSwrCache({ now = Date.now } = {}) {
       .catch((error) => {
         const prev = entries.get(key);
         entries.set(key, { ...prev, error, loadedAt: now(), pending: null });
-        if (prev && 'value' in prev) return prev.value;
+        if (prev && 'value' in prev) {
+          // The last value is kept; the caller never hears of this failure, so it's logged.
+          log.warn(`refreshing ${key}`, error);
+          return prev.value;
+        }
         throw error;
       });
 

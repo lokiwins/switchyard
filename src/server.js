@@ -47,6 +47,7 @@ import { canReadScreen, createTerminal } from './terminal.js';
 import { createTmux, ownSocket } from './tmux.js';
 import { agentsPayload } from './http/payloads.js';
 import { HOST, createHandler } from './http/handler.js';
+import { log } from './log.js';
 
 // How often to re-read Claude Code's settings for whether the approvals hook is installed.
 const HOOK_CHECK_MS = 10_000;
@@ -65,7 +66,7 @@ function createHookCheck({ claudeDir, port }) {
   let checked = { at: 0, installed: false };
   return async () => {
     if (Date.now() - checked.at < HOOK_CHECK_MS) return checked.installed;
-    const settings = await readClaudeSettings(join(claudeDir, 'settings.json')).catch(() => ({}));
+    const settings = await readClaudeSettings(join(claudeDir, 'settings.json')).catch((error) => { log.warn("reading Claude Code's settings", error); return {}; });
     checked = { at: Date.now(), installed: isHookInstalled(settings, port) };
     return checked.installed;
   };
@@ -120,7 +121,7 @@ async function main() {
       reviewsMayHaveMoved();
     },
   });
-  sessionEvents.load().catch((error) => process.stderr.write(`[switchyard] reading session events: ${error.message}\n`));
+  sessionEvents.load().catch((error) => log.warn('reading session events', error));
   // Made below; a session changing tells open PR pages when it may be a review agent's (see pr-review.js).
   let prReviews = null;
   const reviewsMayHaveMoved = () => {
@@ -266,7 +267,7 @@ async function main() {
   const services = {
     sessionGraphs, sessionRemoval, taskCleanup, checks, stateService, prService, actions, tasks, taskStarts, taskTools, taskHub, taskSources, hubStarter, ticketDetails, githubIssues, liveTerminals, cleanup, approvals, hookInstalled, capabilities, settingsService, mcpEndpoint, reviews, prReviews, sessionEvents, port: config.port,
   };
-  const logError = (label) => (error) => process.stderr.write(`[switchyard] ${label}: ${error.message}\n`);
+  const logError = (label) => (error) => log.warn(label, error);
   const doneTaskSweep = createDoneTaskSweep({
     taskHub,
     getSessions: () => stateService.getSessions(),
@@ -275,7 +276,7 @@ async function main() {
   });
   function sweepDoneTasks() {
     doneTaskSweep.run()
-      .then(({ errors }) => errors.forEach((message) => process.stderr.write(`[switchyard] deleting a done task: ${message}\n`)))
+      .then(({ errors }) => errors.forEach((message) => log.warn('deleting a done task', message)))
       .catch(logError('deleting done tasks'));
   }
   setInterval(sweepDoneTasks, SWEEP_MS).unref();
@@ -296,7 +297,7 @@ async function main() {
   function sweepPrReviews() {
     prReviews.sweep()
       .then(({ removed, errors }) => {
-        errors.forEach((message) => process.stderr.write(`[switchyard] removing a PR review: ${message}\n`));
+        errors.forEach((message) => log.warn('removing a PR review', message));
         if (removed.length > 0) prService.reviewsChanged();
       })
       .catch(logError('removing PR reviews'));
@@ -327,18 +328,18 @@ async function main() {
   createServer(createHandler({ ...services, agentFeed })).listen(config.port, HOST, () => {
     process.stdout.write(`switchyard: http://localhost:${config.port}  (roots: ${config.roots.join(', ')})\n`);
     // Warm the cache so the first page load is quick.
-    stateService.getState().catch((error) => process.stderr.write(`Initial scan failed: ${error.message}\n`));
-    prService.getPrs().catch((error) => process.stderr.write(`Initial PR load failed: ${error.message}\n`));
+    stateService.getState().catch(logError('the first scan of your worktrees'));
+    prService.getPrs().catch(logError('the first load of your PRs'));
     prService.start();
     // After the first scan has found the worktrees, so a task's work is known before it's put away.
     setTimeout(sweepDoneTasks, 60_000).unref();
     setTimeout(sweepPrReviews, 60_000).unref();
     // ClickUp takes seconds to list tasks, so the Tasks page's first visit finds them ready.
-    taskTools.tasks().catch((error) => process.stderr.write(`Initial ClickUp load failed: ${error.message}\n`));
+    taskTools.tasks().catch(logError('the first load of your ClickUp tasks'));
   });
 }
 
 main().catch((error) => {
-  process.stderr.write(`switchyard: ${error.stack ?? error}\n`);
+  log.fault('starting', error);
   process.exit(1);
 });

@@ -2,6 +2,7 @@ import { navCounts } from '../nav.js';
 import { withReviews } from '../review.js';
 import { repoChoices } from '../github-issues.js';
 import { linkHubTasks, linkTasks, sessionHubTasks, tagWorktrees, taskForBranch } from '../task-links.js';
+import { log } from '../log.js';
 
 // What the pages' GETs and streams carry beyond a service's own answer: the header badges and each page's extras.
 
@@ -34,7 +35,7 @@ export async function agentsPayload(services, data) {
   // Each session's ClickUp task, by its branch, from the tasks already fetched: never a wait on ClickUp.
   const tasks = services.taskTools.cachedTasks();
   // Each session's own task (from the Tasks page); a row without one offers to make it.
-  const hubTasks = sessionHubTasks(await services.taskHub.list().catch(() => []), data);
+  const hubTasks = sessionHubTasks(await services.taskHub.list().catch((error) => { log.warn('reading your tasks', error); return []; }), data);
   const withHubTask = (session) => ({ ...session, hubTask: hubTasks[session.sessionId] ?? null });
   return {
     ...data,
@@ -55,7 +56,7 @@ export async function tasksPayload({ taskTools, stateService, capabilities }, { 
     taskTools.tasks({ force }),
     // Without the local picture the tasks still show, just unlinked.
     stateService.getSessions().catch((error) => {
-      process.stderr.write(`[switchyard] linking tasks to worktrees: ${error.message}\n`);
+      log.warn('linking tasks to worktrees', error);
       return { repos: [] };
     }),
   ]);
@@ -71,7 +72,7 @@ export async function hubPayload({
     // Rebuilt for each poll (no git status or GitHub calls, so it's quick): a cached copy would be a poll behind,
     // say a PR that came in since. Refresh rescans everything. Without the local picture the tasks still show, with no work.
     (force ? stateService.getSessions({ force }) : stateService.refreshSessions()).catch((error) => {
-      process.stderr.write(`[switchyard] linking tasks to worktrees: ${error.message}\n`);
+      log.warn('linking tasks to worktrees', error);
       return { repos: [] };
     }),
   ]);

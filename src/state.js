@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from './settings.js';
 import { isHidden } from './session-removal.js';
 import { createStatusTracker } from './status-tracker.js';
 import { sessionAlerts } from './stuck.js';
+import { log } from './log.js';
 
 // git status only runs where files changed (see status-tracker.js) and GitHub data refreshes
 // in the background on its own TTLs, so a full rebuild is cheap enough to do every few seconds.
@@ -338,7 +339,8 @@ export function createStateService({
           repos: base.repos.map((repo) => (fresh.has(repo.mainPath) ? { ...repo, worktrees: fresh.get(repo.mainPath).worktrees } : repo)),
           remotes: base.repos.map((repo, i) => (fresh.has(repo.mainPath) ? fresh.get(repo.mainPath).remote : base.remotes[i])),
         };
-      } catch {
+      } catch (error) {
+        log.warn('refreshing the changed repos (looking for every repo instead)', error);
         return lookForRepos();
       }
     });
@@ -408,7 +410,7 @@ export function createStateService({
   function refreshFullScanIfOld() {
     // The server's startup scan provides the first one; this only keeps it from going stale.
     const lastFull = cache.peek('state')?.generatedAt;
-    if (lastFull && Date.now() - lastFull > FULL_SCAN_STALE_MS) getState().catch(() => {});
+    if (lastFull && Date.now() - lastFull > FULL_SCAN_STALE_MS) getState().catch((error) => log.warn('rescanning your worktrees', error));
   }
 
   return {

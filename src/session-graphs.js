@@ -2,6 +2,7 @@ import { open, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createGraphBuilder } from './agents/session-graph.js';
 import { ActionError } from './errors.js';
+import { log } from './log.js';
 
 /*
  * Session graphs for the graph page (see agents/session-graph.js). A session's
@@ -136,8 +137,9 @@ export function createSessionGraphs({ claudeDir, home, pollMs = POLL_MS }) {
           const graph = reader.graph();
           for (const send of watched.subscribers) send(graph);
         }
-      } catch {
+      } catch (error) {
         // A transcript that can't be read now is tried again on the next tick.
+        log.warn(`updating the graph of session ${sessionId}`, error);
       } finally {
         busy = false;
       }

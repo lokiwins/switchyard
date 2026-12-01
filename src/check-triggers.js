@@ -1,5 +1,6 @@
 import { run } from './exec.js';
 import { taskWorktrees } from './task-links.js';
+import { log } from './log.js';
 
 /*
  * When checks run by themselves (Settings › Checks, run: after-turn or
@@ -30,7 +31,7 @@ export function createCheckTriggers({ checks, listTasks, headOf = headOfWorktree
   /** One event at a time, in order; a failure is logged and the next goes on. */
   const inTurn = (handle) => {
     queue = queue.then(handle).catch((error) => {
-      process.stderr.write(`[switchyard] running checks by themselves: ${error.message}\n`);
+      log.warn('running checks by themselves', error);
     });
     return queue;
   };
