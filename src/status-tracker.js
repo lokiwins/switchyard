@@ -6,6 +6,16 @@ import { getBranchRefs as gitBranchRefs, getStatuses as gitStatuses } from './gi
 
 // Even with no file events, rerun git status this often, in case an event was missed.
 const RECHECK_MS = 5 * 60_000;
+// Each worktree is rechecked at its own point in the last half of that interval, so they don't all go at once.
+const RECHECK_SPREAD = 0.5;
+
+/** A worktree's fixed point in [0, 1), from its path: where in the spread its rechecks fall. */
+export function staggerOf(path) {
+  let hash = 2166136261; // FNV-1a
+  for (let i = 0; i < path.length; i += 1) hash = Math.imul(hash ^ path.charCodeAt(i), 16777619);
+  return (hash >>> 0) / 2 ** 32;
+}
+const pathStagger = staggerOf;
 // Repos whose branches are read at once (a first scan reads them all).
 const REFS_CONCURRENCY = 4;
 // The only files under .git that change what git status reports; tools write plenty of
@@ -40,9 +50,13 @@ export function createStatusTracker({
   readGitFile = (path) => readFile(path, 'utf8'),
   now = Date.now,
   recheckMs = RECHECK_MS,
+  staggerOf = pathStagger,
 } = {}) {
   const watchers = new Map(); // watched root -> FSWatcher
   const scans = new Map(); // worktree path -> { status, scannedAt, seenEvent }
+  const running = new Map(); // worktree path -> the git status running for it now
+  // Each worktree's own recheck age, between half the interval and all of it, so rechecks don't all come at once.
+  const recheckAge = (path) => recheckMs * (1 - RECHECK_SPREAD * staggerOf(path));
   // Events are ordered by a counter, not the clock: a change and a scan can share a millisecond.
   const changedAt = new Map(); // worktree path -> number of the last relevant event
   const refReads = new Map(); // repo main path -> { refs, readAt, seenEvent }
@@ -178,18 +192,28 @@ export function createStatusTracker({
     const scan = scans.get(path);
     if (!scan) return true;
     if (!isWatched(path)) return true;
-    if (time - scan.scannedAt >= recheckMs) return true;
+    if (time - scan.scannedAt >= recheckAge(path)) return true;
     // Changed after the last scan started (including during it, which may have missed it).
     return (changedAt.get(path) ?? 0) > scan.seenEvent;
   }
 
-  /** Status for each worktree, in order: cached where nothing changed, fresh otherwise. */
+  /**
+   * Status for each worktree, in order: cached where nothing changed, fresh
+   * otherwise. A worktree already being scanned (several views build at once,
+   * as on the first page loads) waits for that scan rather than running git again.
+   */
   async function statuses(worktrees) {
     const startedAt = now();
     const seenEvent = eventCount;
     const dirty = worktrees.filter((w) => isDirty(w.path, startedAt));
-    const fresh = await getStatuses(dirty);
-    dirty.forEach((w, i) => scans.set(w.path, { status: fresh[i], scannedAt: startedAt, seenEvent }));
+    const shared = dirty.filter((w) => running.has(w.path)).map((w) => running.get(w.path));
+    const mine = dirty.filter((w) => !running.has(w.path));
+    const scan = getStatuses(mine).then((fresh) => {
+      mine.forEach((w, i) => scans.set(w.path, { status: fresh[i], scannedAt: startedAt, seenEvent }));
+    });
+    const settled = scan.catch(() => {}).finally(() => mine.forEach((w) => running.get(w.path) === settled && running.delete(w.path)));
+    mine.forEach((w) => running.set(w.path, settled));
+    await Promise.all([scan, ...shared]);
     // Re-create watchers that failed, so these worktrees stop being scanned every time.
     layout.roots.filter((root) => !watchers.has(root)).forEach(startWatching);
     return worktrees.map((w) => scans.get(w.path)?.status ?? null);
