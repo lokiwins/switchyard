@@ -295,7 +295,7 @@ function within(promise, ms) {
 async function navFor({ stateService, prService }, { state, prs } = {}) {
   const [sessions, prPage] = await Promise.all([
     state ?? within(stateService.getSessions(), NAV_WAIT_MS),
-    prs ?? within(prService.getPrs(), NAV_WAIT_MS),
+    prs ?? within(prService.forBadges(), NAV_WAIT_MS),
   ]);
   return navCounts({ state: sessions, prs: prPage });
 }
