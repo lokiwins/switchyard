@@ -22,17 +22,52 @@ export async function writePrivateFile(dir, file, text) {
   await rename(temp, file);
 }
 
-/** One JSON file in `dir`: read as an object ({} when missing or damaged), written whole. */
-export function createJsonFile(dir, name) {
+const isPlainObject = (data) => Boolean(data) && typeof data === 'object' && !Array.isArray(data);
+
+/** The JSON object in `text`, or undefined when it is not one. */
+function parseObject(text) {
+  try {
+    const data = JSON.parse(text);
+    return isPlainObject(data) ? data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const warnOnStderr = (message) => process.stderr.write(`[switchyard] ${message}\n`);
+
+/**
+ * One JSON file in `dir`, written whole. A missing file reads as {}. A damaged one
+ * (not JSON, or not an object) is moved aside to `<name>.damaged-<time>` with a
+ * warning before reading as {}, so the next write cannot destroy what it held.
+ * Any other read error (permissions, say) is thrown, never mistaken for empty.
+ */
+export function createJsonFile(dir, name, { now = Date.now, warn = warnOnStderr } = {}) {
   const file = join(dir, name);
+
+  async function moveAside() {
+    const aside = `${file}.damaged-${new Date(now()).toISOString().replaceAll(':', '-')}`;
+    try {
+      await rename(file, aside);
+      warn(`${file} was damaged; it was moved to ${aside} and is started afresh`);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error; // another read already moved it
+    }
+  }
+
   return {
     async read() {
+      let text;
       try {
-        const data = JSON.parse(await readFile(file, 'utf8'));
-        return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
-      } catch {
-        return {};
+        text = await readFile(file, 'utf8');
+      } catch (error) {
+        if (error.code === 'ENOENT') return {};
+        throw error;
       }
+      const data = parseObject(text);
+      if (data) return data;
+      await moveAside();
+      return {};
     },
     write: (data) => writePrivateFile(dir, file, `${JSON.stringify(data, null, 2)}\n`),
   };
