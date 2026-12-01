@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createStatusTracker } from '../src/status-tracker.js';
+import { createStatusTracker, staggerOf } from '../src/status-tracker.js';
 
 const MAIN = '/w/app';
 const FEAT = '/w/app-feat';
@@ -32,7 +32,7 @@ function fakeFs() {
   return { watch, watchers, fire, fail };
 }
 
-function setup({ recheckMs = 60_000 } = {}) {
+function setup({ recheckMs = 60_000, staggerOf: stagger, statusGate } = {}) {
   const fs = fakeFs();
   let time = 1000;
   const scanned = [];
@@ -49,10 +49,12 @@ function setup({ recheckMs = 60_000 } = {}) {
     },
     getStatuses: async (worktrees) => {
       scanned.push(...worktrees.map((w) => w.path));
+      if (statusGate) await statusGate.promise;
       return worktrees.map((w) => ({ path: w.path, at: time }));
     },
     now: () => time,
     recheckMs,
+    ...(stagger ? { staggerOf: stagger } : {}),
   });
   const scan = async () => {
     scanned.length = 0;
@@ -66,7 +68,7 @@ function setup({ recheckMs = 60_000 } = {}) {
     const refs = await tracker.branchRefs(repos);
     return { refs, read: [...refsRead] };
   };
-  return { tracker, fs, scan, readRefs, advance: (ms) => { time += ms; } };
+  return { tracker, fs, scan, readRefs, scanned, advance: (ms) => { time += ms; } };
 }
 
 test('the first scan runs git status everywhere and watches each worktree', async () => {
@@ -375,4 +377,54 @@ test('changeMark: steady while nothing changes in a worktree, moves on a change 
   assert.equal(tracker.changeMark('/w/unknown'), null, 'not a worktree it watches');
   fs.fail(OTHER);
   assert.equal(tracker.changeMark(OTHER), null, 'its watcher died, so a change could go unseen');
+});
+
+const gate = () => {
+  let open;
+  const promise = new Promise((resolve) => { open = resolve; });
+  return { promise, open };
+};
+
+test('looks that come while a scan runs share it: each worktree gets one git status', async () => {
+  const statusGate = gate();
+  const { tracker, scanned } = setup({ statusGate });
+  await tracker.track(repos);
+  const looks = [tracker.statuses(allWorktrees), tracker.statuses(allWorktrees), tracker.statuses([{ path: FEAT }])];
+  statusGate.open();
+  const [a, b, feat] = await Promise.all(looks);
+  assert.deepEqual(scanned.sort(), [MAIN, FEAT, OTHER]);
+  assert.deepEqual(b, a);
+  assert.deepEqual(a.map((s) => s.path), [MAIN, FEAT, OTHER]);
+  assert.deepEqual(feat.map((s) => s.path), [FEAT]);
+});
+
+test('a look sharing a running scan still scans the worktrees that scan does not cover', async () => {
+  const statusGate = gate();
+  const { tracker, scanned } = setup({ statusGate });
+  await tracker.track(repos);
+  const looks = [tracker.statuses([{ path: MAIN }]), tracker.statuses(allWorktrees)];
+  statusGate.open();
+  const [, all] = await Promise.all(looks);
+  assert.deepEqual(scanned.sort(), [MAIN, FEAT, OTHER], 'MAIN once');
+  assert.deepEqual(all.map((s) => s.path), [MAIN, FEAT, OTHER]);
+});
+
+test('rechecks are spread over the interval: each worktree has its own point between half of it and all of it', async () => {
+  const stagger = { [MAIN]: 0, [FEAT]: 0.5, [OTHER]: 0.99 };
+  const { scan, advance } = setup({ recheckMs: 60_000, staggerOf: (path) => stagger[path] });
+  await scan();
+  advance(31_000);
+  assert.deepEqual((await scan()).scanned, [OTHER], 'its point is about half the interval');
+  advance(15_000);
+  assert.deepEqual((await scan()).scanned, [FEAT], 'three quarters');
+  advance(15_000);
+  assert.deepEqual((await scan()).scanned, [MAIN], 'the whole interval: never later than before');
+});
+
+test('each worktree\'s point in the interval is fixed, and they differ', () => {
+  const paths = ['/w/a', '/w/b', '/w/c', '/w/app-feat'];
+  const points = paths.map(staggerOf);
+  assert.deepEqual(points, paths.map(staggerOf));
+  assert.ok(points.every((p) => p >= 0 && p < 1));
+  assert.equal(new Set(points).size, points.length);
 });
