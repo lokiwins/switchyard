@@ -98,3 +98,16 @@ test('a failed first load is thrown to its caller, not logged here', async () =>
   }
   assert.deepEqual(written, []);
 });
+
+test('a key nobody has asked for in an hour is forgotten, so keys for things long gone (a merged PR) do not pile up', async () => {
+  const clock = fakeClock();
+  const cache = createSwrCache({ now: clock.now });
+  await cache.get('checks:acme/shop#1', 1000, async () => 'merged PR');
+  await cache.get('state', 1000, async () => 'board');
+  for (let minute = 0; minute < 61; minute += 1) {
+    clock.advance(60_000);
+    await cache.get('state', 10 * 60_000, async () => 'board');
+  }
+  assert.equal(cache.peek('checks:acme/shop#1'), undefined);
+  assert.equal(cache.peek('state'), 'board');
+});

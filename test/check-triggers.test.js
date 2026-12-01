@@ -91,3 +91,17 @@ test('events are handled one at a time, in order', async () => {
   await Promise.all([triggers.seen(data({ busy: false })), triggers.refsChanged(MAIN)]);
   assert.deepEqual(runs.map((r) => r.trigger), ['after-turn', 'on-commit']);
 });
+
+test('a worktree no longer watched is forgotten: watched again, its first look starts nothing', async () => {
+  const tasks = [{ ...TASKS[0] }];
+  const { triggers, runs, heads } = setup({ tasks });
+  await triggers.seen(data({ busy: true }));
+  // Its task closes while Claude is still working, and later opens again; by then the turn is long over.
+  tasks[0] = { ...TASKS[0], closedAs: 'done' };
+  await triggers.seen(data({ busy: false }));
+  heads.set(WT, 'h2');
+  tasks[0] = { ...TASKS[0], closedAs: null };
+  await triggers.seen(data({ busy: false }));
+  await triggers.refsChanged(MAIN);
+  assert.deepEqual(runs, [], 'no turn ended and no commit was made while it was watched');
+});

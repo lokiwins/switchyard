@@ -10,6 +10,7 @@ import { createHostDetector } from './host.js';
 import { createProcessStarts, isProcessAlive, startTimesMatch } from './process.js';
 import { parseScreenPrompt } from './screen-prompt.js';
 import { log } from '../log.js';
+import { createIdleMap } from '../idle-map.js';
 
 export { summarizeTranscript, transcriptDirName } from './claude-transcript.js';
 
@@ -30,6 +31,8 @@ const isResumable = (transcript) => Boolean(transcript?.lastPrompt) || transcrip
 // How Claude Code runs when Settings say nothing else.
 // Full replies kept read (one per review agent shown on the PRs page), so a busy page doesn't reread transcripts.
 const MAX_REPLIES_KEPT = 50;
+// How long a session's summary is kept after it was last asked for.
+const SUMMARY_IDLE_MS = 60 * 60_000;
 /** @type {Readonly<{ program: string, options: string[] }>} */
 const DEFAULT_RUN = Object.freeze({ program: 'claude', options: [] });
 // A session id switchyard chooses for a session it starts (see review.js), typed as is.
@@ -137,8 +140,9 @@ export function createClaudeProvider({
   const processStarts = createProcessStarts();
   const transcriptPath = (cwd, sessionId) => join(projectsDir, transcriptDirName(cwd), `${sessionId}.jsonl`);
 
-  // Transcripts are append-only, so size identifies a summary's freshness.
-  const summaries = new Map();
+  // Transcripts are append-only, so size identifies a summary's freshness. Every listed session's is read on
+  // each build; one no longer listed (ended long ago, deleted) is forgotten after an hour.
+  const summaries = createIdleMap({ idleMs: SUMMARY_IDLE_MS });
   // Last replies in full, by transcript, with the size they were read at (a review's report is read on every PRs page update);
   // the ones read longest ago go past MAX_REPLIES_KEPT.
   const replies = new Map();
