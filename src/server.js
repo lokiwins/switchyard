@@ -19,6 +19,7 @@ import { HOOK_PATH, isHookInstalled, readClaudeSettings } from './claude-hook.js
 import { EVENTS_PATH, createSessionEvents, createSessionSettings } from './session-events.js';
 import { CSP, newStyleNonce, withStyleNonce } from './csp.js';
 import { ActionError } from './errors.js';
+import { errorReply } from './http-errors.js';
 import { ghUsage } from './gh.js';
 import { buildLocalIndex, createPrService } from './prs.js';
 import { resolveTerminalApp } from './settings.js';
@@ -90,6 +91,9 @@ function sendJson(res, status, body) {
   res.writeHead(status, { ...SECURITY_HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(body));
 }
+
+/** A refusal (an ActionError), sent as it is for the page to show. */
+const sendActionError = (res, error) => sendJson(res, error.status, { success: false, error: error.message });
 
 /** A 200 with its JSON body, or a 304 with none; both with the version headers. */
 function sendConditional(res, { status, headers, body }) {
@@ -234,7 +238,7 @@ async function handleHook(req, res, { approvals }) {
     res.writeHead(200, SECURITY_HEADERS);
     return res.end();
   } catch (error) {
-    if (error instanceof ActionError) return sendJson(res, error.status, { success: false, error: error.message });
+    if (error instanceof ActionError) return sendActionError(res, error);
     throw error;
   }
 }
@@ -253,7 +257,7 @@ async function handleSessionEvent(req, res, { sessionEvents }) {
     res.writeHead(200, SECURITY_HEADERS);
     return res.end();
   } catch (error) {
-    if (error instanceof ActionError) return sendJson(res, error.status, { success: false, error: error.message });
+    if (error instanceof ActionError) return sendActionError(res, error);
     throw error;
   }
 }
@@ -268,7 +272,7 @@ async function handlePost(req, res, url, services) {
     const data = await route(services, await readJsonBody(req, MAX_BODY_BYTES));
     return sendJson(res, 200, { success: true, data });
   } catch (error) {
-    if (error instanceof ActionError) return sendJson(res, error.status, { success: false, error: error.message });
+    if (error instanceof ActionError) return sendActionError(res, error);
     throw error;
   }
 }
@@ -412,7 +416,7 @@ async function streamGraph(req, res, url, { sessionGraphs }) {
       unsubscribe();
     };
   } catch (error) {
-    if (error instanceof ActionError) return sendJson(res, error.status, { success: false, error: error.message });
+    if (error instanceof ActionError) return sendActionError(res, error);
     throw error;
   }
   return undefined;
@@ -422,7 +426,7 @@ async function sendGraph(res, url, { sessionGraphs }) {
   try {
     return sendJson(res, 200, { success: true, data: await sessionGraphs.snapshot(url.searchParams.get('session')) });
   } catch (error) {
-    if (error instanceof ActionError) return sendJson(res, error.status, { success: false, error: error.message });
+    if (error instanceof ActionError) return sendActionError(res, error);
     throw error;
   }
 }
@@ -489,7 +493,7 @@ async function streamTerminal(req, res, url, { liveTerminals }) {
     });
     if (closed) close();
   } catch (error) {
-    if (error instanceof ActionError) return sendJson(res, error.status, { success: false, error: error.message });
+    if (error instanceof ActionError) return sendActionError(res, error);
     throw error;
   }
   return undefined;
@@ -504,7 +508,7 @@ async function sendApprovalDetail(res, url, { approvals }) {
   try {
     return sendJson(res, 200, { success: true, data: await approvals.detail(url.searchParams.get('id')) });
   } catch (error) {
-    if (error instanceof ActionError) return sendJson(res, error.status, { success: false, error: error.message });
+    if (error instanceof ActionError) return sendActionError(res, error);
     throw error;
   }
 }
@@ -559,7 +563,7 @@ function createHandler(services) {
         try {
           return sendJson(res, 200, { success: true, data: await services.ticketDetails.get(url.searchParams.get('url')) });
         } catch (error) {
-          if (error instanceof ActionError) return sendJson(res, error.status, { success: false, error: error.message });
+          if (error instanceof ActionError) return sendActionError(res, error);
           throw error;
         }
       }
@@ -589,9 +593,8 @@ function createHandler(services) {
       if (built) return await sendBuilt(res, built);
       return sendJson(res, 404, { success: false, error: 'Not found' });
     } catch (error) {
-      if (error instanceof ActionError) return sendJson(res, error.status, { success: false, error: error.message });
-      process.stderr.write(`[switchyard] ${req.url}: ${error.stack ?? error}\n`);
-      return sendJson(res, 500, { success: false, error: error.message });
+      const { status, body } = errorReply(error, { label: req.url });
+      return sendJson(res, status, body);
     }
   };
 }
