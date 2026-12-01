@@ -167,7 +167,7 @@ test('after the first page, the rest are asked for together, and pages past the 
     return { tasks: n <= 2 ? [rawTask({ id: `t${n}`, date_updated: String(10 - n) })] : [], last_page: n >= 2 };
   };
   const requests = [];
-  const fetch = async (url, init) => {
+  const fetch = async (url) => {
     requests.push(url.searchParams.get('page'));
     const body = await page(url);
     return new Response(JSON.stringify(body), { status: 200 });

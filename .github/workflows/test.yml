@@ -40,4 +40,5 @@ jobs:
       # Installing builds the pages too (the prepare script).
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test

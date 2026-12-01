@@ -18,7 +18,7 @@ function readConfigFile() {
   try {
     return JSON.parse(readFileSync(CONFIG_FILE, 'utf8'));
   } catch (error) {
-    throw new Error(`Could not parse ${CONFIG_FILE}: ${error.message}`);
+    throw new Error(`Could not parse ${CONFIG_FILE}: ${error.message}`, { cause: error });
   }
 }
 

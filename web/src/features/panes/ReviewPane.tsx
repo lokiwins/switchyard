@@ -11,6 +11,7 @@ import type { Approval, LiveSession } from '../../lib/types';
 import { usePaneStore } from '../../stores/panes';
 import { toast } from '../../stores/toast';
 import { decide } from '../agents/controls/approvals';
+import { firstLines } from './diff-lines';
 
 /*
  * "Review": a waiting permission prompt in the glass pane, in full, before you
@@ -42,13 +43,7 @@ type ApprovalDetail =
 /** The hunks, up to MAX_DIFF_LINES lines in all. */
 function DiffView({ diff }: { diff: Diff }) {
   if (diff.hunks.length === 0) return <p className={paneNoteClass}>This doesn&apos;t change the file&apos;s text.</p>;
-  let budget = MAX_DIFF_LINES;
-  const shown = diff.hunks.flatMap((hunk) => {
-    if (budget <= 0) return [];
-    const lines = hunk.lines.slice(0, budget);
-    budget -= lines.length;
-    return [{ ...hunk, lines }];
-  });
+  const shown = firstLines(diff.hunks, MAX_DIFF_LINES);
   const total = diff.hunks.reduce((sum, hunk) => sum + hunk.lines.length, 0);
   return (
     <div className="font-mono text-xs leading-[1.5]">
