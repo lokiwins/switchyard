@@ -84,3 +84,25 @@ test('a task made from a session or worktree is saved with that work attached; o
   assert.deepEqual(named(typed.calls, 'attach'), []);
   assert.deepEqual(named(typed.calls, 'create')[0][2], { attached: [] });
 });
+
+test("closing or deleting a task forgets its and its subtasks' lead and worker files (one holds a token)", async () => {
+  const forgotten = [];
+  const files = (kind) => ({ forget: async (id) => { forgotten.push(`${kind}:${id}`); } });
+  const closed = services();
+  closed.taskFiles = [files('leads'), files('workers')];
+  await closeHubTask(closed, { id: 't1', as: 'done' });
+  assert.deepEqual(forgotten, ['leads:t1', 'workers:t1', 'leads:t2', 'workers:t2', 'leads:t3', 'workers:t3']);
+
+  forgotten.length = 0;
+  const deleted = services();
+  deleted.taskFiles = [files('leads')];
+  await deleteHubTask(deleted, { id: 't1' });
+  assert.deepEqual(forgotten, ['leads:t1', 'leads:t2']);
+});
+
+test("a task's files that can't be removed are said in its cleanup, and the rest still go", async () => {
+  const s = services();
+  s.taskFiles = [{ forget: async (id) => { if (id === 't2') throw new Error('EACCES'); } }];
+  const result = await closeHubTask(s, { id: 't1', as: 'done' });
+  assert.deepEqual(result.cleanup.errors, ["Couldn't remove t2's lead or worker files: EACCES"]);
+});

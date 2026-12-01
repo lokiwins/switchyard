@@ -81,6 +81,12 @@ function loadConfigOrExit() {
   }
 }
 
+/** Remove the lead and worker files of tasks that aren't open: closed or deleted before this was done as they closed. */
+async function clearClosedTaskFiles({ taskHub, taskFiles }) {
+  const open = new Set((await taskHub.list()).filter((task) => !task.closedAs).map((task) => task.id));
+  await Promise.all(taskFiles.map((files) => files.keepOnly(open)));
+}
+
 /**
  * A terminal that follows the Settings page: actions hold this one, and it
  * passes each call to the app chosen now.
@@ -266,6 +272,8 @@ async function main() {
   const sessionGraphs = createSessionGraphs({ claudeDir: config.claudeDir, home: homedir() });
   const services = {
     sessionGraphs, sessionRemoval, taskCleanup, checks, stateService, prService, actions, tasks, taskStarts, taskTools, taskHub, taskSources, hubStarter, ticketDetails, githubIssues, liveTerminals, cleanup, approvals, hookInstalled, capabilities, settingsService, mcpEndpoint, reviews, prReviews, sessionEvents, port: config.port,
+    // The files a lead's or worker's Claude starts with, removed when their task closes (see task-files.js).
+    taskFiles: [leadAccess.files, workerLaunch.files],
   };
   const logError = (label) => (error) => log.warn(label, error);
   const doneTaskSweep = createDoneTaskSweep({
@@ -336,6 +344,7 @@ async function main() {
     setTimeout(sweepPrReviews, 60_000).unref();
     // ClickUp takes seconds to list tasks, so the Tasks page's first visit finds them ready.
     taskTools.tasks().catch(logError('the first load of your ClickUp tasks'));
+    clearClosedTaskFiles(services).catch(logError("removing closed tasks' lead and worker files"));
   });
 }
 

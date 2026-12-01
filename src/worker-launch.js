@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { writePrivateFile } from './json-store.js';
+import { taskFilesIn } from './task-files.js';
 import { TASK_ID } from './task-hub.js';
 
 /*
@@ -20,6 +21,9 @@ const CLAUDE_DEFAULT = 'claude';
  */
 export function createWorkerLaunch({ dir, withHooks = null }) {
   return {
+    /** The workers' settings files (see task-files.js): removed when their task closes. */
+    files: taskFilesIn(join(dir, WORKERS_DIR)),
+
     /**
      * What worker `id` starts with, from `workers` (the Workers settings): { permissionMode?, settings? },
      * with the settings file written first. Empty when the settings ask for nothing.

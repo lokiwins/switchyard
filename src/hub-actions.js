@@ -14,10 +14,22 @@ async function workPutAway({ stateService }, { removed = [] } = {}) {
   stateService.sessionsRemoved();
 }
 
-/** Put away each task's work (see task-cleanup.js), as one summary of what happened. */
-async function putAwayAll({ taskCleanup }, tasks) {
+/** Remove the files a task's lead or worker started with (see task-files.js); one holds the lead's token. */
+async function forgetFiles(taskFiles, id) {
+  try {
+    for (const files of taskFiles) await files.forget(id);
+    return null;
+  } catch (error) {
+    return `Couldn't remove ${id}'s lead or worker files: ${error.message}`;
+  }
+}
+
+/** Put away each task's work (see task-cleanup.js) and its lead and worker files, as one summary of what happened. */
+async function putAwayAll({ taskCleanup, taskFiles = [] }, tasks) {
   const all = { ended: [], hidden: 0, removed: [], choices: [], errors: [] };
   for (const task of tasks) {
+    const filesError = await forgetFiles(taskFiles, task.id);
+    if (filesError) all.errors.push(filesError);
     const one = await taskCleanup.afterClose(task);
     all.ended.push(...one.ended);
     all.hidden += one.hidden;
