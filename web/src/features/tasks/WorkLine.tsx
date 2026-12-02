@@ -1,4 +1,5 @@
 import { OpenMenu } from '../../components/OpenMenu';
+import { ResumeButton } from '../../components/ResumeButton';
 import type { Approval, Capabilities } from '../../lib/types';
 import { SessionControls } from '../agents/controls/SessionControls';
 import { SessionAlerts } from '../agents/Row';
@@ -11,7 +12,8 @@ import { cx } from '../../lib/cx';
 
 /*
  * A worktree working on a task: where, its PR, its session's alerts, its
- * checks, its review, and its session's controls (or a way to start one).
+ * checks, its review, and its session's controls (or its latest session to
+ * resume, and a way to start one).
  */
 
 const PR_STATES: Record<string, string> = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' };
@@ -55,7 +57,13 @@ export function WorkLine({ work, caps, approvals, onRunCheck, onReview, markAs }
         {session ? (
           <SessionControls session={session} approvals={mine(approvals, session.sessionId)}
             end={markAs ? <MarkAsMenu session={session} failedCheck={markAs.failedCheck} onClose={markAs.close} /> : undefined} />
-        ) : <OpenMenu path={work.path} sessions={work.recent} caps={caps} />}
+        ) : (
+          <>
+            {/* Its latest session, to pick up where it left off (as on the Agents page); Open ▾ has the rest. */}
+            {work.recent[0] && <ResumeButton session={work.recent[0]} caps={caps} />}
+            <OpenMenu path={work.path} sessions={work.recent} caps={caps} />
+          </>
+        )}
       </div>
     </div>
   );

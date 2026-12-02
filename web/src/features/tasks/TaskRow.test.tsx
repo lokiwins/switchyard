@@ -19,7 +19,7 @@ afterEach(cleanup);
 
 const classes = (el: Element | null | undefined) => (el?.getAttribute('class') ?? '').split(/\s+/);
 
-const CONTEXT: RowContext = { today: new Date(2026, 10, 20).getTime(), caps: { tmux: true } as Capabilities, repos: [{ name: 'shop', mainPath: '/code/shop' }], approvals: [] };
+const CONTEXT: RowContext = { today: new Date(2026, 10, 20).getTime(), caps: { tmux: true, terminal: 'tmux' } as Capabilities, repos: [{ name: 'shop', mainPath: '/code/shop' }], approvals: [] };
 
 const task = (over: Partial<ShownTask> = {}): ShownTask => ({
   id: 'sy-abc123', title: 'Email a receipt', notes: 'After each charge', dueOn: null, links: [], work: [], state: 'not-started', start: null, ...over,
@@ -109,6 +109,20 @@ describe('TaskGroups', () => {
 });
 
 describe('ChecksControl', () => {
+  it('offers a paused task\'s latest session to resume, as the Agents page does, beside Open ▾', () => {
+    const latest = { sessionId: 'aaaaaaaa-0000-0000-0000-000000000001', updatedAt: 2, resumeCommand: 'claude --resume a' };
+    const older = { sessionId: 'aaaaaaaa-0000-0000-0000-000000000002', updatedAt: 1, resumeCommand: 'claude --resume b' };
+    row(task({ state: 'paused', work: [work({ recent: [latest, older] })] }));
+    expect(screen.getByRole('button', { name: 'Resume' }).getAttribute('title')).toBe('Resume this session in a new tab of the switchyard tmux session');
+    expect(screen.getByRole('button', { name: 'Open ▾' })).toBeTruthy();
+  });
+
+  it('offers nothing to resume when the work has no session to go back to', () => {
+    row(task({ state: 'paused', work: [work()] }));
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open ▾' })).toBeTruthy();
+  });
+
   it('tints a check\'s badge by its result', () => {
     const check = (state: CheckResult['state']): CheckResult => ({ name: 'test', command: 'npm test', state, startedAt: 1, finishedAt: 2 });
     render(withQueries(<ChecksControl checks={[check('failed')]} names={['test']} onRun={async () => undefined} />));

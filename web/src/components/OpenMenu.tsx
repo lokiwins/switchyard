@@ -12,7 +12,7 @@ import { Menu, MenuItem, MenuLabel, menuMetaClass, MenuTitle } from './Menu';
  * otherwise of the terminal app.
  */
 
-export interface RecentSession { sessionId: string; updatedAt?: number; transcript?: Transcript }
+export interface RecentSession { sessionId: string; updatedAt?: number; resumeCommand: string; transcript?: Transcript }
 
 const sessionLabel = (s: RecentSession) => s.transcript?.title ?? s.transcript?.agentName ?? s.transcript?.lastPrompt ?? s.sessionId.slice(0, 8);
 /** Where Open ▾ and Resume open a session: a tab of the switchyard tmux session, or of the terminal app. */

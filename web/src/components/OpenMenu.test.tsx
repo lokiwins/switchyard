@@ -56,7 +56,7 @@ describe('Open ▾', () => {
 
   it('a resumed session says it is resuming', async () => {
     answer = { host: 'tmux', window: 'switchyard:shop-fix' };
-    render(<OpenMenu path="/code/shop-fix" sessions={[{ sessionId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', transcript: { title: 'Fix login' } as never }]} caps={TMUX} />);
+    render(<OpenMenu path="/code/shop-fix" sessions={[{ sessionId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', resumeCommand: 'claude --resume x', transcript: { title: 'Fix login' } as never }]} caps={TMUX} />);
     fireEvent.click(screen.getByRole('button', { name: 'Open ▾' }));
     fireEvent.click(screen.getByRole('button', { name: /Fix login/ }));
     await waitFor(() => expect(toastShown()).toBe('Resuming in tmux window switchyard:shop-fix'));
