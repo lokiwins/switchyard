@@ -3,6 +3,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 import { ActionError, messageOf } from './errors.js';
 import { readJsonBody } from './http-body.js';
+import { WAIT } from './worker-wait.js';
 
 /*
  * switchyard's MCP server, at /mcp, for a Claude started as a task's lead
@@ -35,10 +36,12 @@ const START_WORKER = {
 // Looking, not doing: told to MCP clients, and allowed without asking (see lead-access.js).
 const READ_ONLY = { readOnlyHint: true };
 
+const WORKER_STATES = 'not started, working, idle, needs you, stuck, no session, done, dropped';
+
 const LIST_WORKERS = {
   title: 'List workers',
   annotations: READ_ONLY,
-  description: 'Your workers (the subtasks of your task): each one\'s state (not started, working, idle, needs you, no session, done, dropped), '
+  description: `Your workers (the subtasks of your task): each one's state (${WORKER_STATES}), `
     + 'and its worktree, branch and sessions. "needs you" means it waits on the user (a permission prompt, say), not on you.',
 };
 
@@ -51,6 +54,21 @@ const WORKER_STATUS = {
     + 'what they change, and what is not committed yet; its check results; and its latest review, if the user asked for one (reviewing, needs you, '
     + 'approve, changes, clarify or no verdict, with the reviewer\'s report). Use it to decide whether a worker is done, stuck or needs a nudge.',
   inputSchema: z.object({ id: WORKER_ID }),
+};
+
+const WAIT_FOR_WORKERS = {
+  title: 'Wait for workers',
+  annotations: READ_ONLY,
+  description: 'Wait until one of your workers changes state, instead of calling list_workers again and again. Answers with your workers '
+    + `as list_workers gives them, the ids that changed, and whether the time ran out (timedOut). Pass the states you last saw as known `
+    + '(id to state, from list_workers or the last wait) so a change since then answers at once rather than being missed. '
+    + `States: ${WORKER_STATES}.`,
+  inputSchema: z.object({
+    known: z.record(z.string().regex(/^sy-[a-z0-9]{6}$/), z.string().max(40)).optional()
+      .describe('The states you last saw, by worker id; leave out to wait for a change from now'),
+    timeoutSeconds: z.number().positive().max(WAIT.maxSeconds).optional()
+      .describe(`How long to wait at most, in seconds (default ${WAIT.defaultSeconds}, at most ${WAIT.maxSeconds})`),
+  }),
 };
 
 const MESSAGE_WORKER = {
@@ -87,19 +105,22 @@ async function answer(work) {
 
 /**
  * Each tool: its name, how it's described, and what it calls on the lead's tools.
- * @type {{ name: string, spec: { title: string, description: string, inputSchema?: z.ZodObject, annotations?: { readOnlyHint?: boolean } }, run: (tools, args) => unknown }[]}
+ * `signal` is aborted when the client goes away mid-call.
+ * @type {{ name: string, spec: { title: string, description: string, inputSchema?: z.ZodObject, annotations?: { readOnlyHint?: boolean } },
+ *   run: (tools, args, signal: AbortSignal) => unknown }[]}
  */
 const TOOLS = [
   { name: 'start_worker', spec: START_WORKER, run: (tools, args) => tools.startWorker(args) },
   { name: 'list_workers', spec: LIST_WORKERS, run: (tools) => tools.listWorkers() },
   { name: 'worker_status', spec: WORKER_STATUS, run: (tools, args) => tools.workerStatus(args) },
+  { name: 'wait_for_workers', spec: WAIT_FOR_WORKERS, run: (tools, args, signal) => tools.waitForWorkers(args, { signal }) },
   { name: 'message_worker', spec: MESSAGE_WORKER, run: (tools, args) => tools.messageWorker(args) },
   { name: 'end_worker', spec: END_WORKER, run: (tools, args) => tools.endWorker(args) },
 ];
 
-function serverFor(tools) {
+function serverFor(tools, signal) {
   const server = new McpServer({ name: 'switchyard', version: VERSION });
-  for (const { name, spec, run } of TOOLS) server.registerTool(name, spec, (args) => answer(() => run(tools, args)));
+  for (const { name, spec, run } of TOOLS) server.registerTool(name, spec, (args) => answer(() => run(tools, args, signal)));
   return server;
 }
 
@@ -110,7 +131,7 @@ function refuse(res, status, error) {
 
 /**
  * @param {{ leadFrom: (authorization?: string) => Promise<string|null>,
- *   toolsFor: (leadId: string) => { startWorker, listWorkers, workerStatus, messageWorker, endWorker } }} deps
+ *   toolsFor: (leadId: string) => { startWorker, listWorkers, workerStatus, waitForWorkers, messageWorker, endWorker } }} deps
  *   `toolsFor(lead)` gives the lead's tools (see lead-tools.js), each resolving to what the lead is told.
  */
 export function createMcpEndpoint({ leadFrom, toolsFor }) {
@@ -127,9 +148,12 @@ export function createMcpEndpoint({ leadFrom, toolsFor }) {
       } catch (error) {
         return refuse(res, error instanceof ActionError ? error.status : 400, messageOf(error));
       }
-      const server = serverFor(toolsFor(lead));
+      // Aborted when the client hangs up, so a wait it gave up on stops.
+      const gone = new AbortController();
+      const server = serverFor(toolsFor(lead), gone.signal);
       const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       res.on('close', () => {
+        gone.abort();
         transport.close().catch(() => {});
         server.close().catch(() => {});
       });

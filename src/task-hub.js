@@ -98,9 +98,12 @@ function checkParent(parent) {
 const isTask = (task) => task && typeof task === 'object' && TASK_ID.pattern.test(task.id) && typeof task.title === 'string';
 
 /**
- * @param {{ file?: { read, write }, now?: () => number, newId?: () => string }} deps
+ * @param {{ file?: { read, write }, now?: () => number, newId?: () => string, onChange?: () => void }} deps
+ *   `onChange` is called after each change is saved.
  */
-export function createTaskHub({ file = createJsonFile(defaultStoreDir(), FILE), now = Date.now, newId = TASK_ID.generate } = {}) {
+export function createTaskHub({
+  file = createJsonFile(defaultStoreDir(), FILE), now = Date.now, newId = TASK_ID.generate, onChange = () => {},
+} = {}) {
   // Changes run one at a time, each reading what the one before it wrote.
   let queue = Promise.resolve();
 
@@ -115,6 +118,7 @@ export function createTaskHub({ file = createJsonFile(defaultStoreDir(), FILE), 
       const tasks = await read();
       const { tasks: next, result } = apply(tasks);
       await file.write({ tasks: next });
+      onChange();
       return result;
     });
     queue = run.catch(() => {});

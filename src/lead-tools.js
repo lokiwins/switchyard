@@ -1,14 +1,18 @@
 import { ActionError } from './errors.js';
 import { taskWorktrees } from './task-links.js';
 import { gitReport as readGitReport } from './worker-report.js';
+import { WAIT, waitForChange } from './worker-wait.js';
 import { log } from './log.js';
+
+export { WAIT };
 
 /*
  * What a lead's Claude can do through switchyard's MCP server (see
  * mcp-endpoint.js), for its own task only: start a worker, which is a
  * subtask of the lead's task, started like any task (its own worktree,
  * branched from the lead's branch, and session); list its workers; see one
- * worker's work in detail; message a worker; and end a worker's session.
+ * worker's work in detail; wait for a worker's state to move (see
+ * worker-wait.js); message a worker; and end a worker's session.
  * Prompts a worker shows stay on the dashboard for you; the lead never
  * answers them, nor types over them.
  */
@@ -85,15 +89,26 @@ const worktreeView = ({ repo, worktree }) => ({
   })),
 });
 
+/** When the next of these sessions will count as stuck, if any will: the soonest stuckAt still to come. */
+function nextStuckAt(sessions, now = Date.now()) {
+  const due = sessions.filter((s) => s.stuckAt && s.stuckAt > now && !s.needsYou).map((s) => s.stuckAt);
+  return due.length > 0 ? Math.min(...due) : null;
+}
+
 /**
  * @param {{ taskHub: { list, create, remove }, hubStarter: { start }, getRepos: () => Promise<object[]>,
+ *   watchChanges?: (listener: () => void) => () => void,
  *   actions?: { replyToSession, endSession } | null, checkResults?: (opts: { repos }) => Promise<object>,
  *   gitReport?: (args: { path, base }) => Promise<object>, reviewStatus?: ((review, liveSessions) => Promise<{ state, summary, startedAt }>) | null }} deps
- *   `reviewStatus` gives a review's state and the reviewer's verdict (see review.js).
+ *   `reviewStatus` gives a review's state and the reviewer's verdict (see review.js); `watchChanges(listener)` calls
+ *   `listener` whenever a worker's state may have changed, until the function it returns is called.
  */
 export function createLeadTools({
   taskHub, hubStarter, getRepos, actions = null, checkResults = async () => ({}), gitReport = readGitReport, reviewStatus = null,
+  watchChanges = () => () => {},
 }) {
+  // Each lead's waits open now (see waitForWorkers).
+  const openWaits = new Map();
   // Each lead's starts, one after another, so starts asked for at once can't all pass the limit.
   const queues = new Map();
   function oneAtATime(leadId, work) {
@@ -204,20 +219,43 @@ export function createLeadTools({
     return { ended: live.map((s) => s.sessionId), kept: worktrees.map(({ worktree }) => worktree.path) };
   }
 
-  async function listWorkers(leadId) {
+  /** The lead's workers as list_workers gives them, and when the next of their sessions will count as stuck. */
+  async function readWorkers(leadId) {
     const tasks = await taskHub.list();
     const lead = checkLead(tasks, leadId);
     const repos = await getRepos();
-    return tasks.filter((t) => t.parentId === lead.id).map((task) => {
-      const worktrees = workerWorktrees(task, repos);
-      return {
-        id: task.id,
-        title: task.title,
-        state: workerState(task, worktrees.map(({ worktree }) => worktree.agents ?? {})),
-        closedAs: task.closedAs,
-        worktrees: worktrees.map(worktreeView),
-      };
-    });
+    const own = tasks.filter((t) => t.parentId === lead.id).map((task) => ({ task, worktrees: workerWorktrees(task, repos) }));
+    const workers = own.map(({ task, worktrees }) => ({
+      id: task.id,
+      title: task.title,
+      state: workerState(task, worktrees.map(({ worktree }) => worktree.agents ?? {})),
+      closedAs: task.closedAs,
+      worktrees: worktrees.map(worktreeView),
+    }));
+    const open = own.filter(({ task }) => !task.closedAs);
+    return { workers, nextStuckAt: nextStuckAt(liveSessionsOf(open.flatMap(({ worktrees }) => worktrees))) };
+  }
+
+  const listWorkers = async (leadId) => (await readWorkers(leadId)).workers;
+
+  /**
+   * Answer when one of the lead's workers changes state, or when the time runs out; a few waits per lead at once.
+   * @param {string} leadId
+   * @param {{ known?: Record<string, string>, timeoutSeconds?: number }} [args]
+   * @param {{ signal?: AbortSignal }} [options]
+   */
+  async function waitForWorkers(leadId, { known = {}, timeoutSeconds = WAIT.defaultSeconds } = {}, { signal } = {}) {
+    const open = openWaits.get(leadId) ?? 0;
+    if (open >= WAIT.perLead) throw new ActionError(429, `A lead can have at most ${WAIT.perLead} waits open at once`);
+    openWaits.set(leadId, open + 1);
+    try {
+      const timeoutMs = Math.min(timeoutSeconds, WAIT.maxSeconds) * 1000;
+      return await waitForChange({ read: () => readWorkers(leadId), watchChanges, known, timeoutMs, signal });
+    } finally {
+      const left = (openWaits.get(leadId) ?? 1) - 1;
+      if (left > 0) openWaits.set(leadId, left);
+      else openWaits.delete(leadId);
+    }
   }
 
   return {
@@ -225,6 +263,7 @@ export function createLeadTools({
     forLead: (leadId) => ({
       startWorker: (args) => oneAtATime(leadId, () => startWorker(leadId, args)),
       listWorkers: () => listWorkers(leadId),
+      waitForWorkers: (args, options) => waitForWorkers(leadId, args, options),
       workerStatus: (args) => workerStatus(leadId, args),
       messageWorker: (args) => messageWorker(leadId, args),
       endWorker: (args) => endWorker(leadId, args),

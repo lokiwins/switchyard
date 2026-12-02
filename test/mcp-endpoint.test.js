@@ -6,6 +6,9 @@ import { createMcpEndpoint } from '../src/mcp-endpoint.js';
 
 const TOKEN = 'sy-lead01.good';
 const calls = [];
+let waitAborted = false;
+// A wait for this long is held until the client goes away.
+const HELD = 599;
 const endpoint = createMcpEndpoint({
   leadFrom: async (header) => (header === `Bearer ${TOKEN}` ? 'sy-lead01' : null),
   toolsFor: (lead) => ({
@@ -18,6 +21,14 @@ const endpoint = createMcpEndpoint({
     workerStatus: async (args) => { calls.push({ lead, status: args }); return { id: args.id, state: 'idle' }; },
     messageWorker: async (args) => { calls.push({ lead, message: args }); return { sent: true }; },
     endWorker: async (args) => { calls.push({ lead, end: args }); return { ended: ['abc'] }; },
+    waitForWorkers: (args, { signal }) => {
+      calls.push({ lead, wait: args });
+      if (args.timeoutSeconds !== HELD) return Promise.resolve({ workers: [], changed: [], timedOut: true });
+      // Held until the client goes away.
+      return new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => { waitAborted = true; reject(new Error('cancelled')); });
+      });
+    },
   }),
 });
 
@@ -45,10 +56,11 @@ test('it answers MCP: initialize, then the lead\'s tools', async () => {
   assert.equal(init.status, 200);
   assert.equal(init.body.result.serverInfo.name, 'switchyard');
   const { body } = await rpc('tools/list');
-  assert.deepEqual(body.result.tools.map((t) => t.name).sort(), ['end_worker', 'list_workers', 'message_worker', 'start_worker', 'worker_status']);
+  assert.deepEqual(body.result.tools.map((t) => t.name).sort(), ['end_worker', 'list_workers', 'message_worker', 'start_worker', 'wait_for_workers', 'worker_status']);
   for (const name of ['worker_status', 'message_worker', 'end_worker']) {
     assert.ok(body.result.tools.find((t) => t.name === name).inputSchema.required.includes('id'), name);
   }
+  assert.match(body.result.tools.find((t) => t.name === 'list_workers').description, /idle, needs you, stuck/);
   const start = body.result.tools.find((t) => t.name === 'start_worker');
   assert.deepEqual(start.inputSchema.required, ['title']);
 });
@@ -56,7 +68,7 @@ test('it answers MCP: initialize, then the lead\'s tools', async () => {
 test('the tools that only look are marked read-only; the ones that start, message or end a worker are not', async () => {
   const { body } = await rpc('tools/list');
   const readOnly = body.result.tools.filter((t) => t.annotations?.readOnlyHint === true).map((t) => t.name).sort();
-  assert.deepEqual(readOnly, ['list_workers', 'worker_status']);
+  assert.deepEqual(readOnly, ['list_workers', 'wait_for_workers', 'worker_status']);
 });
 
 test('the tools act for the lead the token names', async () => {
@@ -120,4 +132,33 @@ test('a worker id that isn\'t one is refused before the tool runs', async () => 
   const { body } = await rpc('tools/call', { name: 'end_worker', arguments: { id: '../x' } });
   assert.ok(body.error || body.result?.isError, JSON.stringify(body));
   assert.equal(calls.length, before);
+});
+
+test('wait_for_workers passes the states the lead knows and how long to wait', async () => {
+  const known = { 'sy-wrk001': 'working' };
+  const { body } = await rpc('tools/call', { name: 'wait_for_workers', arguments: { known, timeoutSeconds: 30 } });
+  assert.deepEqual(toolText(body), { workers: [], changed: [], timedOut: true });
+  assert.deepEqual(calls.at(-1), { lead: 'sy-lead01', wait: { known, timeoutSeconds: 30 } });
+});
+
+test('wait_for_workers refuses a wait longer than the cap, or a state for something that isn\'t a worker id', async () => {
+  const before = calls.length;
+  for (const args of [{ timeoutSeconds: 601 }, { timeoutSeconds: 0 }, { known: { nope: 'working' } }]) {
+    const { body } = await rpc('tools/call', { name: 'wait_for_workers', arguments: args });
+    assert.ok(body.error || body.result?.isError, JSON.stringify(body));
+  }
+  assert.equal(calls.length, before);
+});
+
+test('a client that goes away mid-wait ends the wait', async () => {
+  const controller = new AbortController();
+  const call = fetch(url, {
+    method: 'POST', headers: HEADERS, signal: controller.signal,
+    body: JSON.stringify({ jsonrpc: '2.0', id: 999, method: 'tools/call', params: { name: 'wait_for_workers', arguments: { timeoutSeconds: HELD } } }),
+  }).catch(() => null);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  controller.abort();
+  await call;
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(waitAborted, true);
 });

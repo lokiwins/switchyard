@@ -108,6 +108,8 @@ test('Start as lead: Claude gets switchyard\'s MCP config for this task, and is 
   assert.deepEqual(options, { mcpConfig: '/cfg/leads/sy-k3x9q2.mcp.json', settings: '/cfg/leads/sy-k3x9q2.settings.json' });
   assert.ok(body.prompt.startsWith('Email a receipt after each charge. '));
   assert.match(body.prompt, /start_worker/);
+  // Told to wait for its workers rather than ask for their states over and over.
+  assert.match(body.prompt, /wait_for_workers/);
   assert.match(body.prompt, /list_workers/);
   // Without lead, as before: no config.
   await starter.start({ id: 'sy-k3x9q2', repo: '/code/shop' });

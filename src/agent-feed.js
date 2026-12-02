@@ -47,11 +47,23 @@ export function watchFolder(dir, onChange, { watchDir = watch, gatherMs = GATHER
 /**
  * Subscribers get `load()`'s data after each `changed()`. Loads run one at a time; a change during a load starts another
  * when it finishes, so the last update always reflects the last change.
- * Nothing loads while no one is subscribed.
+ * Nothing loads while no one is subscribed. Watchers hear each change itself, and load what they need.
  * @param {{ load: () => Promise<unknown>, onError?: (error: unknown) => void }} deps
  */
 export function createAgentFeed({ load, onError = () => {} }) {
   const subscribers = new Set();
+  /** @type {Set<() => void>} */
+  const watchers = new Set();
+
+  function tellWatchers() {
+    for (const watcher of watchers) {
+      try {
+        watcher();
+      } catch (error) {
+        onError(error);
+      }
+    }
+  }
   let loading = false;
   let again = false;
 
@@ -83,5 +95,18 @@ export function createAgentFeed({ load, onError = () => {} }) {
     return () => subscribers.delete(send);
   }
 
-  return { changed: () => { publish(); }, subscribe };
+  /** Call `listener` on every change, until the returned function is called. */
+  function watch(listener) {
+    watchers.add(listener);
+    return () => { watchers.delete(listener); };
+  }
+
+  return {
+    changed: () => {
+      tellWatchers();
+      publish();
+    },
+    subscribe,
+    watch,
+  };
 }

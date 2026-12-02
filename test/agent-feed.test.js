@@ -116,3 +116,28 @@ test('a failed load is reported and the feed keeps going', async () => {
   assert.deepEqual(errors, ['scan failed']);
   assert.deepEqual(sent, ['ok']);
 });
+
+test('a watcher hears each change itself, without loading anything, until it stops', async () => {
+  let loads = 0;
+  const feed = createAgentFeed({ load: async () => { loads += 1; return {}; } });
+  let heard = 0;
+  const stop = feed.watch(() => { heard += 1; });
+  feed.changed();
+  feed.changed();
+  await tick();
+  assert.equal(heard, 2);
+  // No page is subscribed, so nothing was loaded for the watcher.
+  assert.equal(loads, 0);
+  stop();
+  feed.changed();
+  assert.equal(heard, 2);
+});
+
+test('a watcher that throws doesn\'t stop the others hearing the change', () => {
+  const feed = createAgentFeed({ load: async () => ({}) });
+  let heard = 0;
+  feed.watch(() => { throw new Error('boom'); });
+  feed.watch(() => { heard += 1; });
+  feed.changed();
+  assert.equal(heard, 1);
+});
