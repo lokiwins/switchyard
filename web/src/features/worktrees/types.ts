@@ -1,5 +1,6 @@
 import type { RecentSession } from '../../components/OpenMenu';
 import type { Capabilities, HubTaskRef, LiveSession, Nav, Transcript, TrackerTask } from '../../lib/types';
+import type { Review } from '../tasks/types';
 
 /* What /api/state sends (see src/state.js), as far as the Worktrees page reads it. */
 
@@ -43,6 +44,8 @@ export interface WorktreeRow {
   pr?: WorktreePr | null;
   task?: TrackerTask | null;
   hubTask?: HubTaskRef | null;
+  /** Its latest review (see src/review.js), its reviewer's session apart from `agents`. */
+  review?: Review | null;
   agents: { live: LiveSession[]; last?: LastSession | null; recent?: RecentSession[] };
 }
 

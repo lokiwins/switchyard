@@ -2,6 +2,7 @@ import { ActionError } from '../errors.js';
 import { errorReply } from '../http-errors.js';
 import { ghUsage } from '../gh.js';
 import { worktreeHubTasks } from '../task-links.js';
+import { withWorktreeReviews } from '../review.js';
 import { conditionalState } from '../state-etag.js';
 import { builtFile } from '../built-pages.js';
 import { sendJson, sendActionError, sendConditional, sendThemeBoot, sendBuilt } from './respond.js';
@@ -62,9 +63,12 @@ export function createHandler(services) {
         prService.markActive();
         const [data, hubTasks] = await Promise.all([stateService.getState({ force }), services.taskHub.list().catch((error) => { log.warn('reading your tasks', error); return []; })]);
         // Each worktree's task, or whether one can be made from it (a long-lived branch needs a session to save).
-        const repos = worktreeHubTasks(data.repos, hubTasks).map((repo) => ({
+        const linked = worktreeHubTasks(data.repos, hubTasks).map((repo) => ({
           ...repo, worktrees: repo.worktrees.map((w) => ({ ...w, canMakeTask: services.taskSources.canMake(w) })),
         }));
+        // Each worktree's latest review (see review.js), the reviewer's session apart from the worktree's own.
+        const reviews = await services.reviews.forWorktrees(linked).catch((error) => { log.warn('reading the worktrees\' reviews', error); return {}; });
+        const repos = withWorktreeReviews(linked, reviews);
         // A page that already has this version is told so, not sent it all again (see state-etag.js).
         const answer = conditionalState(req.headers['if-none-match'], { ...data, repos, nav: await navFor(services), capabilities: services.capabilities });
         return sendConditional(res, answer);

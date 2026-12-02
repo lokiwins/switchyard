@@ -179,6 +179,16 @@ export const SCENES = [
     },
   },
   {
+    name: 'worktree-review',
+    title: 'Review any branch from the Worktrees page: the code judged on its own merits, the report on its row',
+    path: '/worktrees',
+    prepare: async (page) => {
+      await page.getByRole('link', { name: '#42', exact: true }).first().waitFor();
+      await page.getByText('Review: approve').first().click();
+      await page.getByRole('button', { name: 'Read the report' }).first().waitFor();
+    },
+  },
+  {
     name: 'pull-requests',
     title: 'Pull requests: yours and the ones waiting on your review',
     path: '/prs',

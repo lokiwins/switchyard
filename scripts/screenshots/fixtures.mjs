@@ -201,6 +201,14 @@ const PR_REVIEW_REPORT = [
   '**Verdict:** `Request Changes`: the cache key needs the size.',
 ].join('\n');
 
+/** A reviewer's report as its transcript keeps it: its one reply, at `at`. */
+function writeReport({ claudeDir, path, sessionId, at, text }) {
+  const dir = join(claudeDir, 'projects', path.replace(/[^a-zA-Z0-9]/g, '-'));
+  mkdirSync(dir, { recursive: true });
+  const reply = { type: 'assistant', sessionId, cwd: path, timestamp: new Date(at).toISOString(), uuid: randomUUID(), message: { role: 'assistant', content: [{ type: 'text', text }] } };
+  writeFileSync(join(dir, `${sessionId}.jsonl`), `${JSON.stringify(reply)}\n`);
+}
+
 /** A finished review of storefront#39 by the PR review agent (see src/pr-review.js): its record and its transcript. */
 function writePrReview({ home, code, claudeDir, now, headSha }) {
   const sessionId = '5f0c9a7e-2b4d-4e1f-9a3c-6d8e7f9a0b1c';
@@ -209,10 +217,30 @@ function writePrReview({ home, code, claudeDir, now, headSha }) {
   writeFiles(join(home, '.config', 'switchyard'), {
     'pr-reviews.json': JSON.stringify({ reviews: { 'acme/storefront#39': { repo: 'acme/storefront', number: 39, path, sessionId, startedAt, headSha } } }),
   });
-  const dir = join(claudeDir, 'projects', path.replace(/[^a-zA-Z0-9]/g, '-'));
-  mkdirSync(dir, { recursive: true });
-  const reply = { type: 'assistant', sessionId, cwd: path, timestamp: new Date(startedAt + 5 * 60_000).toISOString(), uuid: randomUUID(), message: { role: 'assistant', content: [{ type: 'text', text: PR_REVIEW_REPORT }] } };
-  writeFileSync(join(dir, `${sessionId}.jsonl`), `${JSON.stringify(reply)}\n`);
+  writeReport({ claudeDir, path, sessionId, at: startedAt + 5 * 60_000, text: PR_REVIEW_REPORT });
+}
+
+// A review of a branch no task or PR is about, from the Worktrees page: the code judged on its own merits.
+const BRANCH_REVIEW_REPORT = [
+  '**Summary:** Removes the holiday banner and its styles. Low risk: nothing else uses them.',
+  '',
+  '**Blockers (Must Fix):** None.',
+  '',
+  '**Suggestions (Should Fix):**',
+  '- `src/layout/Header.tsx:12`: the empty wrapper the banner sat in is still rendered.',
+  '',
+  '**Verdict:** `Approve`: a clean removal.',
+].join('\n');
+
+/** A finished review of the remove-banner worktree (see src/review.js): its record and its transcript. */
+function writeWorktreeReview({ home, code, claudeDir, now, headSha }) {
+  const sessionId = '6a1d0b8f-3c5e-4f2a-8b4d-7e9f0a1b2c3d';
+  const path = join(code, 'storefront-remove-banner');
+  const startedAt = now - 45 * 60_000;
+  writeFiles(join(home, '.config', 'switchyard'), {
+    'worktree-reviews.json': JSON.stringify({ reviews: { [path]: { path, sessionId, startedAt, headSha, since: null, rewritten: false } } }),
+  });
+  writeReport({ claudeDir, path, sessionId, at: startedAt + 4 * 60_000, text: BRANCH_REVIEW_REPORT });
 }
 
 /** A `gh` on PATH that answers from the fixture PRs. */
@@ -265,6 +293,7 @@ export function buildFixtures({ root: tempRoot, home: homeDir, port, now }) {
     'tasks.json': JSON.stringify({ tasks: hubTasks(now) }),
   });
   writePrReview({ home, code, claudeDir, now, headSha: tips.get('acme/storefront#perf/image-cache') ?? '0'.repeat(40) });
+  writeWorktreeReview({ home, code, claudeDir, now, headSha: tips.get('acme/storefront#chore/remove-banner') ?? '0'.repeat(40) });
   const clickup = startFakeClickUp({ port: port + 1, now });
 
   const env = {

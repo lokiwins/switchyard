@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { NAV_KEY } from '../../components/nav-api';
-import { ApiError } from '../../lib/api';
+import { ApiError, post } from '../../lib/api';
+import { toast } from '../../stores/toast';
 import { queryClient } from '../../lib/query';
 import type { StateData } from './types';
 
@@ -41,3 +42,15 @@ export const useBoard = () => useQuery({ queryKey: STATE_KEY, queryFn: ({ signal
 
 export const refreshBoard = (): Promise<unknown> =>
   queryClient.fetchQuery({ queryKey: STATE_KEY, queryFn: () => fetchState(true), staleTime: 0 });
+
+/** Start a reviewer on a worktree (see src/review.js), say how it went, then show the board as it is now. */
+export async function reviewWorktree(path: string, branch: string): Promise<void> {
+  try {
+    const started = await post('/api/worktrees/review', { path });
+    toast(started.since ? `Reviewing the new commits on ${branch}` : `Reviewing ${branch}`);
+  } catch (error) {
+    toast((error as Error).message);
+    return;
+  }
+  await refreshBoard();
+}
