@@ -354,10 +354,26 @@ test('with tmux, a session whose folder is gone is not resumed somewhere else', 
   assert.equal(calls.length, 0);
 });
 
-test('with tmux, Open still starts a shell or a new session in a terminal tab', async () => {
+test('with tmux, Open starts a new session in a window of the switchyard session, as Resume does, so Jump and the live terminal reach it', async () => {
+  const { actions, calls } = setup({ useTmux: true, windows: ['feat'] });
+  assert.deepEqual(await actions.openWorktree({ path: '/w/feat', launch: 'claude' }), { opened: true, host: 'tmux', window: 'switchyard:feat-2' });
+  assert.deepEqual(calls, [
+    ['new-window', { session: 'switchyard', name: 'feat-2', cwd: '/w/feat' }],
+    ['tmux-type', '%9', 'claude'],
+  ]);
+  assert.ok(!calls.some(([kind]) => kind === 'open'), 'no terminal tab');
+});
+
+test('with tmux, Open\'s shell is a window in the worktree, with nothing typed into it', async () => {
   const { actions, calls } = setup({ useTmux: true });
-  await actions.openWorktree({ path: '/w/feat', launch: 'claude' });
-  assert.deepEqual(calls, [['open', 'cd /w/feat && claude']]);
+  assert.deepEqual(await actions.openWorktree({ path: '/w/feat' }), { opened: true, host: 'tmux', window: 'switchyard:feat' });
+  assert.deepEqual(calls, [['new-window', { session: 'switchyard', name: 'feat', cwd: '/w/feat' }]]);
+});
+
+test('with tmux, a new session of another agent starts with its own command', async () => {
+  const { actions, calls } = setup({ useTmux: true });
+  await actions.openWorktree({ path: '/w/feat', launch: 'other' });
+  assert.deepEqual(calls.at(-1), ['tmux-type', '%9', 'other-agent']);
 });
 
 const RULE = '─'.repeat(80);
