@@ -234,10 +234,12 @@ test('agents.stuckAfterMinutes and agents.contextAlertTokens: when a session is 
   for (const bad of [-5, 1.5, '1k']) assert.throws(() => parseSettings({ agents: { contextAlertTokens: bad } }), /agents.contextAlertTokens/);
 });
 
-test('prReview.instructions: the PR review agent\'s instructions, your senior-engineer review by default', () => {
-  assert.match(DEFAULT_SETTINGS.prReview.instructions, /^You are a senior software engineer reviewing a pull request/);
-  const own = 'Review {{pr.url}} for security only.';
+test('prReview.instructions: every review agent\'s instructions, your senior-engineer review by default', () => {
+  assert.match(DEFAULT_SETTINGS.prReview.instructions, /^You are a senior software engineer reviewing a change/);
+  const own = 'Review {{change.what}} for security only.';
   assert.equal(parseSettings({ prReview: { instructions: own } }).prReview.instructions, own);
+  // Written before reviews covered more than PRs: still accepted.
+  assert.equal(parseSettings({ prReview: { instructions: 'Review {{pr.url}}.' } }).prReview.instructions, 'Review {{pr.url}}.');
 });
 
 test('prReview.instructions: empty, overlong, or with a placeholder switchyard can\'t fill, is refused', () => {

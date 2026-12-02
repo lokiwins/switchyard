@@ -1,6 +1,6 @@
 import { MODE_IDS, THEME_IDS } from '../shared/themes.ts';
 import { TERMINAL_IDS } from '../shared/terminal-themes.ts';
-import { DEFAULT_PR_REVIEW_INSTRUCTIONS, unknownPlaceholders } from '../shared/pr-review.ts';
+import { DEFAULT_REVIEW_INSTRUCTIONS, unknownPlaceholders } from '../shared/review-instructions.ts';
 import { messageOf } from './errors.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -71,9 +71,10 @@ export const DEFAULTS = Object.freeze({
     // Permission rules they may use without asking, such as "Bash(npm test)" or "Edit".
     allowedTools: Object.freeze([]),
   }),
-  // The PR review agent (see pr-review.js): what it's told, with {{pr.…}} filled from the PR (see shared/pr-review.ts).
+  // What every review agent is told (a PR's, see pr-review.js, and a task's, see review.js), with {{change.…}} filled
+  // from what it reviews (see shared/review-instructions.ts). Called prReview since PRs were all it reviewed at first.
   prReview: Object.freeze({
-    instructions: DEFAULT_PR_REVIEW_INSTRUCTIONS,
+    instructions: DEFAULT_REVIEW_INSTRUCTIONS,
   }),
   // The agent CLIs (see src/agents/providers.js): which one is used when none is named, and how each is run.
   providers: Object.freeze({

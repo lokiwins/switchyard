@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { fillInstructions, parsePrVerdict } from '../shared/pr-review.ts';
+import { fillInstructions, parseReviewVerdict, sinceLastReview } from '../shared/review-instructions.ts';
 import { ActionError, messageOf } from './errors.js';
 import { run } from './exec.js';
 import { fetchPrForReview, fetchPrState } from './github.js';
@@ -65,18 +65,22 @@ export function prReviewerSettings(dir) {
   };
 }
 
-/** The PR's facts the instructions are filled with (see shared/pr-review.ts), from gh pr view's answer. */
+/**
+ * The PR as the review instructions are filled with it (see shared/review-instructions.ts), from gh pr view's answer.
+ * @returns {import('../shared/review-instructions.ts').ChangeFacts}
+ */
 export function prFacts(ref, pr) {
+  const author = pr.author?.login ?? 'unknown';
+  const url = pr.url ?? '';
   return {
-    repo: ref.repo,
-    number: ref.number,
+    what: `Pull request ${keyOf(ref)} by ${author}${url ? `, ${url}` : ''}`,
     title: oneLine(pr.title),
-    url: pr.url ?? '',
-    author: pr.author?.login ?? 'unknown',
-    base: pr.baseRefName,
+    description: pr.body ?? '',
+    // Fetched for the review as origin/<base> (see checkOut).
+    base: `origin/${pr.baseRefName}`,
     head: pr.headRefName ?? '',
-    body: pr.body ?? '',
     files: (pr.files ?? []).map((file) => file.path),
+    pr: { repo: ref.repo, number: ref.number, url, author, base: pr.baseRefName },
   };
 }
 
@@ -87,22 +91,6 @@ function reviewPrompt(ref, title, file, since = null) {
     ? `Re-review the new commits on pull request ${keyOf(ref)} since ${since.slice(0, 7)} (${shortTitle})`
     : `Review pull request ${keyOf(ref)} (${shortTitle})`;
   return `${what}, checked out in this folder. Your instructions are in ${file}: read that file first and follow it. Don't change any files or post anything to GitHub.`;
-}
-
-/**
- * What a re-review is told on top of the instructions: review only the commits since the last review, and check
- * what that review raised against them. The last report is in `previousFile`, beside the instructions.
- */
-export function sinceLastReview(since, previousFile) {
-  return [
-    '',
-    '### Since the last review',
-    `This is a re-review. The last review looked at commit ${since}, and the PR has new commits since. Review only what they change:`,
-    `\`git log ${since}..HEAD\` and \`git diff ${since}..HEAD\`, reading the code around them where you need to.`,
-    `The last review's report is in ${previousFile}. Say which of its blockers and suggestions the new commits address, which still stand,`,
-    'and what the new code itself gets wrong. Give your verdict on the PR as it stands now.',
-    '',
-  ].join('\n');
 }
 
 /**
@@ -162,7 +150,7 @@ export function createPrReviews({
     const session = liveSession(repos, review);
     // The report in full: a preview would cut it short of its Verdict.
     const summary = await readReply(review.path, review.sessionId).catch(() => null);
-    const verdict = parsePrVerdict(summary);
+    const verdict = parseReviewVerdict(summary);
     // Just started, Claude may not have shown up yet (or still be asking to trust the folder).
     const starting = !summary && now() - review.startedAt < STARTING_MS;
     // A reviewer asking you something needs you, even after a verdict (it may be asking about it).

@@ -1,26 +1,29 @@
 import { randomUUID } from 'node:crypto';
+import { rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { ActionError } from './errors.js';
 import { run } from './exec.js';
 import { writePrivateFile } from './json-store.js';
 import { taskWorktrees } from './task-links.js';
 import { freeWindowName, runInWindow } from './task-session.js';
+import { fillInstructions, parseReviewVerdict, sinceLastReview } from '../shared/review-instructions.ts';
 
 /*
- * Review: a second Claude reads a task's work and says whether it does what
- * the task asks. It is read-only (its settings deny editing, and anything
- * beyond reading and git history asks you), runs in its own tmux window in
- * the worktree, and is told explicit criteria: the task, its notes, its
- * checks, and what to compare with. A reviewer with no criteria would just
- * agree. switchyard chooses its session id, so the verdict is read back from
- * its transcript whether it is still running or has ended.
+ * Review: a second Claude reads a task's work and reports what's wrong with it.
+ * It's told what Settings › Review Agent Configuration says, the instructions
+ * every review agent follows (see shared/review-instructions.ts), filled with
+ * the task as the change's intent: its title, its notes and its checks, and
+ * what to compare with. It is read-only (its settings deny editing, and
+ * anything beyond reading and git history asks you), and runs in its own tmux
+ * window in the worktree. Review again after new commits reviews just those,
+ * given the last report. switchyard chooses its session id, so the report and
+ * its verdict are read back from its transcript, running or ended.
  */
 
-// The prompt is typed after `claude`, like New task's: one line, at most this long.
-const MAX_PROMPT = 2000;
+// The prompt is typed after `claude`, like New task's: one line; the title in it is cut to this.
+const MAX_PROMPT_TITLE = 200;
 // How long a review with no session or reply yet still counts as starting.
 const STARTING_MS = 2 * 60_000;
-const VERDICT = /^\s*verdict:\s*(pass|changes)\b/i;
 
 /** What a reviewer may do without asking, and may never do. */
 export const REVIEWER_SETTINGS = Object.freeze({
@@ -34,31 +37,33 @@ export const REVIEWER_SETTINGS = Object.freeze({
   }),
 });
 
-/** 'passed' or 'changes' from the start of a reviewer's reply; null when it gave no verdict. */
-export function parseVerdict(text) {
-  const [, word] = VERDICT.exec(text ?? '') ?? [];
-  if (!word) return null;
-  return word.toLowerCase() === 'pass' ? 'passed' : 'changes';
-}
-
 const oneLine = (text) => String(text ?? '').split(/\s*\n\s*/).filter(Boolean).join(' ');
 // A sentence's own full stop, taken off so the prompt adds just one.
 const sentence = (text) => oneLine(text).replace(/[.\s]+$/, '');
 const checkWords = (checks) => checks.map((c) => `${c.name} ${c.state}${c.outOfDate ? ' (out of date)' : ''}`).join(', ');
 
-/** What the reviewer is told: the criteria, how to see the work, and how to answer. Notes are cut to fit. */
-export function reviewPrompt({ task, branch, base, checks }) {
-  const head = `Review the work on branch ${branch} in this folder for the task: ${sentence(task.title)}.`;
-  const tail = [
-    checks.length > 0 && `Its checks: ${checkWords(checks)}.`,
-    `See the work with git diff ${base}...HEAD and git log ${base}..HEAD, and read the files it touches.`,
-    'Judge it only against the task and its notes: does it do what they ask, correctly, without breaking anything? Don\'t change any files.',
-    'Start your final reply with VERDICT: PASS or VERDICT: CHANGES, then the reasons, most important first.',
-  ].filter(Boolean).join(' ');
-  const room = MAX_PROMPT - head.length - tail.length - ' Notes: . '.length;
-  const notes = sentence(task.notes);
-  const fitted = notes.length > room ? `${notes.slice(0, Math.max(0, room - 1))}…` : notes;
-  return [head, fitted && `Notes: ${fitted}.`, tail].filter(Boolean).join(' ');
+/**
+ * The task as the review instructions are filled with it: its title as the intent, its notes and checks as the
+ * description, and the branch it's compared with.
+ * @returns {import('../shared/review-instructions.ts').ChangeFacts}
+ */
+export function taskFacts({ task, repo, branch, base, checks, files }) {
+  const notes = String(task.notes ?? '').trim();
+  return {
+    what: `Task ${task.id} in ${repo.name}, on branch ${branch}`,
+    title: oneLine(task.title),
+    description: [notes, checks.length > 0 && `Its checks: ${checkWords(checks)}.`].filter(Boolean).join('\n\n'),
+    base,
+    head: branch,
+    files,
+  };
+}
+
+/** The one line typed after `claude`: what to review, and where its instructions are. */
+function reviewPrompt({ title, branch, file, since }) {
+  const shortTitle = title.length > MAX_PROMPT_TITLE ? `${title.slice(0, MAX_PROMPT_TITLE - 1)}…` : title;
+  const what = since ? `Re-review the new commits on branch ${branch} since ${since.slice(0, 7)}` : `Review the work on branch ${branch}`;
+  return `${what} in this folder, for the task: ${sentence(shortTitle)}. Your instructions are in ${file}: read that file first and follow it. Don't change any files.`;
 }
 
 /** A repo's default branch, as origin has it (origin/main); else the branch its main checkout is on. */
@@ -106,14 +111,21 @@ export function withReviews(tasks, statuses) {
 /**
  * @param {{ taskHub: { list, noteReview }, tmux, provider: () => import('./agents/providers.js').AgentProvider, getRepos: () => Promise<object[]>,
  *   checkResults: (opts: { repos }) => Promise<object>, readSession: (cwd, sessionId) => Promise<{ lastReply?: string|null }|null>,
- *   defaultBranch?: (mainPath: string) => Promise<string>, dir: string, newSessionId?: () => string, now?: () => number,
- *   starts?: { track }, limit?: { check }, withHooks?: (settings: object) => object }} deps
+ *   instructions: () => string, defaultBranch?: (mainPath: string) => Promise<string>, dir: string, newSessionId?: () => string,
+ *   now?: () => number, starts?: { track }, limit?: { check }, withHooks?: (settings: object) => object,
+ *   git?: (cwd: string, args: string[]) => Promise<string> }} deps
+ *   `instructions()` is Settings › Review Agent Configuration, read each time.
  */
 export function createReviews({
-  taskHub, tmux, provider, getRepos, checkResults, readSession, defaultBranch = gitDefaultBranch, dir, newSessionId = randomUUID, now = Date.now,
-  starts = { track: () => {} }, limit = { check: async () => {} }, withHooks = (settings) => settings,
+  taskHub, tmux, provider, getRepos, checkResults, readSession, instructions, defaultBranch = gitDefaultBranch, dir, newSessionId = randomUUID,
+  now = Date.now, starts = { track: () => {} }, limit = { check: async () => {} }, withHooks = (settings) => settings,
+  git = (cwd, args) => run('git', ['-C', cwd, ...args]),
 }) {
   const settingsFile = join(dir, 'reviewer.settings.json');
+  // Each worktree's review instructions, and the last report a re-review builds on.
+  const instructionsFile = (task, path) => join(dir, 'reviews', `${task.id}-${basename(path)}.md`);
+  const previousFile = (task, path) => join(dir, 'reviews', `${task.id}-${basename(path)}.previous.md`);
+  const headOf = (path) => git(path, ['rev-parse', 'HEAD']).then((out) => out.trim(), () => null);
 
   /**
    * A review's status: reviewing while its session runs with no verdict yet (needs you while it shows a
@@ -123,11 +135,14 @@ export function createReviews({
     const session = liveSessions.find((s) => s.sessionId === review.sessionId);
     const live = Boolean(session);
     const summary = (await readSession(review.path, review.sessionId))?.lastReply ?? null;
-    const verdict = parseVerdict(summary);
+    const verdict = parseReviewVerdict(summary);
     // Just started, Claude may not have shown up yet (or still be asking to trust the folder).
     const starting = !summary && now() - review.startedAt < STARTING_MS;
-    const state = verdict ?? (session?.needsYou ? 'needs you' : live || starting ? 'reviewing' : 'no verdict');
-    return { ...review, live, state, summary };
+    // A reviewer asking you something needs you, even after a verdict (it may be asking about it).
+    const state = session?.needsYou ? 'needs you' : verdict ?? (live || starting ? 'reviewing' : 'no verdict');
+    // New commits since it looked: Review again then reviews just those.
+    const head = review.headSha ? await headOf(review.path) : null;
+    return { ...review, live, state, summary, outdated: Boolean(head && head !== review.headSha) };
   }
 
   return {
@@ -151,8 +166,9 @@ export function createReviews({
       const found = taskWorktrees(task, repos).find(({ worktree }) => worktree.path === body?.path);
       if (!found) throw new ActionError(404, 'That folder is not one of this task\'s worktrees');
       const { repo, worktree } = found;
-      const running = (task.reviews ?? []).find((r) => r.path === worktree.path);
-      if (running && (worktree.agents?.live ?? []).some((s) => s.sessionId === running.sessionId)) {
+      // The last review of this worktree, if any: one still running is waited for; a done one, built on.
+      const last = (task.reviews ?? []).find((r) => r.path === worktree.path);
+      if (last && (worktree.agents?.live ?? []).some((s) => s.sessionId === last.sessionId)) {
         throw new ActionError(409, 'A review of this worktree is already running');
       }
       const agent = provider();
@@ -160,17 +176,34 @@ export function createReviews({
       await limit.check();
       const checks = (await checkResults({ repos }))[worktree.path] ?? [];
       const base = await baseFor(task, tasks, repo, repos, defaultBranch);
+      const headSha = await headOf(worktree.path);
+      // New commits on top of what the last review looked at are reviewed on their own, with its report; a history
+      // rewritten since (a rebase, a reset) leaves nothing to build on, so it's all reviewed again.
+      const lastReport = last ? (await readSession(last.path, last.sessionId))?.lastReply ?? null : null;
+      const moved = Boolean(last?.headSha && headSha) && last.headSha !== headSha;
+      const kept = moved && await git(worktree.path, ['merge-base', '--is-ancestor', last.headSha, headSha]).then(() => true, () => false);
+      const since = kept && lastReport ? last.headSha : null;
+      const rewritten = moved && !kept;
+      const files = await git(worktree.path, ['diff', '--name-only', `${base}...HEAD`])
+        .then((out) => out.split('\n').filter(Boolean), () => []);
+
+      const facts = taskFacts({ task, repo, branch: worktree.branch, base, checks, files });
+      const file = instructionsFile(task, worktree.path);
+      if (since) await writePrivateFile(join(dir, 'reviews'), previousFile(task, worktree.path), `${String(lastReport).trimEnd()}\n`);
+      else await rm(previousFile(task, worktree.path), { force: true });
+      await writePrivateFile(join(dir, 'reviews'), file,
+        fillInstructions(instructions(), facts) + (since ? sinceLastReview(since, previousFile(task, worktree.path)) : ''));
       await writePrivateFile(dir, settingsFile, `${JSON.stringify(withHooks(REVIEWER_SETTINGS), null, 2)}\n`);
       const sessionId = newSessionId();
-      const command = agent.launchCommand(reviewPrompt({ task, branch: worktree.branch, base, checks }), {
+      const command = agent.launchCommand(reviewPrompt({ title: facts.title, branch: worktree.branch, file, since }), {
         name: `Review · ${oneLine(task.title)}`, sessionId, permissionMode: 'manual', settings: settingsFile,
       });
       const window = await freeWindowName(tmux, `review-${basename(worktree.path)}`);
       const opened = await runInWindow(tmux, { name: window, cwd: worktree.path, command });
       // Watched like New task's start (see task-starts.js): a folder Claude hasn't trusted asks on the task's row.
       starts.track({ path: worktree.path, place: opened.place, pane: opened.pane, command: agent.command });
-      await taskHub.noteReview(task.id, { path: worktree.path, sessionId, startedAt: now() });
-      return { sessionId, window };
+      await taskHub.noteReview(task.id, { path: worktree.path, sessionId, startedAt: now(), headSha, since, rewritten });
+      return { sessionId, window, since, rewritten };
     },
   };
 }

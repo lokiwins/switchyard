@@ -224,6 +224,8 @@ async function main() {
     getRepos: freshRepos,
     checkResults: (options) => checks.results(options),
     readSession: async (cwd, sessionId) => (agents.default.readSession ? agents.default.readSession(cwd, sessionId) : null),
+    // The instructions every review agent follows (Settings › Review Agent Configuration).
+    instructions: () => config.settings.prReview.instructions,
     dir: defaultStoreDir(),
     starts: taskStarts,
     limit: agentLimit,
