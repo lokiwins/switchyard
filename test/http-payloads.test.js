@@ -93,6 +93,7 @@ function hubServices(stateService) {
     capabilities: {},
     checks: { results: async ({ repos }) => ({ asked: repos.length }), names: () => ({ shop: ['test'] }) },
     reviews: { forTasks: async () => ({}) },
+    leadConfigs: async () => new Map([['t1', '/cfg/leads/t1.mcp.json']]),
   };
 }
 
@@ -128,4 +129,12 @@ test('the GitHub repos Settings offers: whether gh is signed in, its error, and 
   assert.equal(choices.connected, false);
   assert.equal(choices.error, 'gh is not signed in');
   assert.deepEqual(choices.repos.map((r) => [r.name, r.local]), [['acme/shop', true]]);
+});
+
+test('a task with a lead config file shows its path, for a lead run from outside; the token stays in the file', async () => {
+  const stateService = { refreshSessions: async () => ({ repos: [], liveSessions: [] }) };
+  const services = hubServices(stateService);
+  const tasks = [{ id: 't1', title: 'Fix login' }, { id: 't2', title: 'Fix logout' }];
+  const polled = await hubPayload({ ...services, taskHub: { list: async () => tasks } }, { force: false });
+  assert.deepEqual(polled.tasks.map((t) => [t.id, t.leadConfig]), [['t1', '/cfg/leads/t1.mcp.json'], ['t2', null]]);
 });

@@ -6,7 +6,7 @@ import { testAgents } from './support/agents.js';
 const MAIN = '/w/my-repo';
 const state = { repos: [{ name: 'my-repo', mainPath: MAIN, worktrees: [] }] };
 
-function setup({ failTmux = null, refs = {}, originHead = 'origin/main', paths = [], windows = [], failWorktree = null, failFetch = false, limit = { check: async () => {} }, defaultSettings } = {}) {
+function setup({ failTmux = null, refs = {}, originHead = 'origin/main', paths = [], windows = [], failWorktree = null, failFetch = false, limit = { check: async () => {} }, defaultSettings, worktrees = [] } = {}) {
   const calls = [];
   const git = async (args) => {
     calls.push(['git', ...args]);
@@ -24,6 +24,7 @@ function setup({ failTmux = null, refs = {}, originHead = 'origin/main', paths =
       return '';
     }
     if (command === 'fetch' && failFetch) throw new Error('offline');
+    if (command === 'worktree' && args[3] === 'list') return worktrees.map((w) => `worktree ${w.path}\nHEAD abc\nbranch refs/heads/${w.branch}\n`).join('\n');
     if (command === 'worktree' && failWorktree) throw new Error(failWorktree);
     return '';
   };
@@ -272,4 +273,28 @@ test('a task started with no settings of its own gets switchyard\'s session sett
   const other = setup({ defaultSettings });
   await other.tasks.startTask({ repo: MAIN, prompt: 'Fix it', branch: 'fix-it', provider: 'other' });
   assert.doesNotMatch(other.calls.find((c) => c[0] === 'type')[2], /--settings/, 'an agent that takes no options gets none');
+});
+
+test('makeWorktree makes the task\'s worktree and starts no agent: no limit check, no window, nothing watched', async () => {
+  let checked = false;
+  const { tasks, calls } = setup({ limit: { check: async () => { checked = true; } } });
+  const made = await tasks.makeWorktree({ repo: MAIN, branch: 'sy-1-ship-it', prompt: 'Ship it' });
+  assert.deepEqual(made, { path: '/w/my-repo-sy-1-ship-it', branch: 'sy-1-ship-it' });
+  assert.ok(calls.some((call) => call[0] === 'git' && call.includes('worktree') && call.includes('add')));
+  assert.equal(calls.some((call) => call[0] === 'new-window' || call[0] === 'track'), false);
+  assert.equal(checked, false);
+});
+
+test('makeWorktree reuses the task\'s worktree when git lists it on its branch (the repo list may be a minute old)', async () => {
+  const path = '/w/my-repo-sy-1-ship-it';
+  const { tasks, calls } = setup({ paths: [path], worktrees: [{ path, branch: 'sy-1-ship-it', isMain: false }] });
+  assert.deepEqual(await tasks.makeWorktree({ repo: MAIN, branch: 'sy-1-ship-it', prompt: 'Ship it' }), { path, branch: 'sy-1-ship-it' });
+  assert.equal(calls.some((call) => call.includes('add')), false);
+});
+
+test('makeWorktree refuses a folder of that name that is not the task\'s worktree', async () => {
+  const path = '/w/my-repo-sy-1-ship-it';
+  const { tasks } = setup({ paths: [path], worktrees: [{ path, branch: 'other', isMain: false }] });
+  await rejectsWith(tasks.makeWorktree({ repo: MAIN, branch: 'sy-1-ship-it', prompt: 'Ship it' }), 409);
+  await rejectsWith(setup({ paths: [path] }).tasks.makeWorktree({ repo: MAIN, branch: 'sy-1-ship-it', prompt: 'Ship it' }), 409);
 });

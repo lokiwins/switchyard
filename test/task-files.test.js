@@ -39,3 +39,9 @@ test('keeping only some tasks removes every other task\'s files, and leaves file
 test('a task id is checked, so nothing outside the folder can be named', async () => {
   await assert.rejects(taskFilesIn(folderWith([])).forget('../mcp-secret'), /task id/);
 });
+
+test('the paths of one kind of file, by task: a lead\'s MCP config, say', async () => {
+  const folder = folderWith([`${A}.mcp.json`, `${A}.settings.json`, `${B}.settings.json`, 'README', 'x.mcp.json']);
+  assert.deepEqual(await taskFilesIn(folder).pathsOf('mcp'), new Map([[A, join(folder, `${A}.mcp.json`)]]));
+  assert.deepEqual(await taskFilesIn(join(folder, 'not-made')).pathsOf('mcp'), new Map());
+});

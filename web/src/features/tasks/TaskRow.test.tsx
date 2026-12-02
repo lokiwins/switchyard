@@ -52,6 +52,14 @@ describe('TaskRow', () => {
     expect(classes(actions)).toEqual(expect.arrayContaining(['max-phone:[grid-column:3]', 'max-phone:row-start-1']));
   });
 
+  it('shows the lead config file a lead you run yourself loads, with a button to copy its path', () => {
+    const li = row(task({ leadConfig: '/cfg/leads/sy-abc123.mcp.json' }));
+    expect(within(li).getByText('/cfg/leads/sy-abc123.mcp.json')).toBeTruthy();
+    expect(within(li).getByRole('button', { name: /Copy lead config/ })).toBeTruthy();
+    cleanup();
+    expect(within(row(task())).queryByText(/Lead config/)).toBeNull();
+  });
+
   it('on a phone leaves out an empty line or due day rather than an empty row', () => {
     const due = row(task({ notes: '' })).querySelector('[data-due]');
     expect(classes(due)).toContain('max-phone:empty:hidden');

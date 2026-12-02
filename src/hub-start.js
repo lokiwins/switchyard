@@ -43,16 +43,19 @@ function parentBranch(tasks, task, repos, repoPath) {
   return taskWorktrees(parent, [repo])[0]?.worktree.branch ?? null;
 }
 
-/** Whether to start as the task's lead: true, or false when left out. Only a top-level task leads. */
+// lead: 'outside' — you run the lead yourself (any agent that speaks MCP), with the config file switchyard writes.
+const OUTSIDE = 'outside';
+
+/** Whether to start as the task's lead: true, 'outside', or false when left out. Only a top-level task leads. */
 function parseLead(body, task) {
   const lead = body.lead ?? false;
-  if (typeof lead !== 'boolean') throw new ActionError(400, 'Expected lead to be true or false');
+  if (typeof lead !== 'boolean' && lead !== OUTSIDE) throw new ActionError(400, `Expected lead to be true, false or "${OUTSIDE}"`);
   if (lead && task.parentId) throw new ActionError(400, 'A subtask can\'t lead: workers are one level deep');
   return lead;
 }
 
 /**
- * @param {{ taskHub: { list }, newTask: { startTask }, rediscover?: () => Promise<unknown>,
+ * @param {{ taskHub: { list }, newTask: { startTask, makeWorktree? }, rediscover?: () => Promise<unknown>,
  *   getRepos?: () => Promise<object[]>, writeLeadConfig?: ((taskId: string) => Promise<{ mcpConfig: string, settings: string }>) | null,
  *   prepareWorker?: ((taskId: string) => Promise<{ permissionMode?: string, settings?: string }>) | null }} deps
  *   `getRepos()` gives the repos and their worktrees, to find a parent's branch; `writeLeadConfig(id)` writes
@@ -62,6 +65,15 @@ function parseLead(body, task) {
 export function createHubStarter({
   taskHub, newTask, rediscover = async () => {}, getRepos = async () => [], writeLeadConfig = null, prepareWorker = null,
 }) {
+  /** The task's worktree, then its lead config file, and no session: { path, branch, mcpConfig }. The token stays in the file. */
+  async function leadFromOutside(task, repo) {
+    if (!writeLeadConfig || !newTask.makeWorktree) throw new ActionError(501, 'Leading from outside is not set up');
+    const made = await newTask.makeWorktree({ repo, branch: branchForHubTask(task), prompt: task.title });
+    const { mcpConfig } = await writeLeadConfig(task.id);
+    await rediscover().catch(() => {});
+    return { path: made.path, branch: made.branch, mcpConfig };
+  }
+
   return {
     /**
      * Start a task; with `lead`, as its lead, able to start workers through switchyard's MCP tools.
@@ -76,8 +88,8 @@ export function createHubStarter({
       if (lead && !writeLeadConfig) throw new ActionError(501, 'Starting as lead is not set up');
       // A subtask started in its parent's repo begins from the parent's branch, so its work can be merged back there.
       const base = task.parentId ? parentBranch(tasks, task, await getRepos(), body.repo) : null;
+      if (lead === OUTSIDE) return leadFromOutside(task, body.repo);
       const prompt = promptForHubTask(task, { lead });
-      if (lead && !writeLeadConfig) throw new Error('Starting a lead needs writeLeadConfig, for the files it starts with');
       const options = lead && writeLeadConfig ? await writeLeadConfig(task.id) : worker && prepareWorker ? await prepareWorker(task.id) : {};
       const started = await newTask.startTask({
         repo: body.repo,

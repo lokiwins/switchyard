@@ -12,6 +12,7 @@ import type { ShownTask } from './types';
 import { WorkLine } from './WorkLine';
 import { Pill } from '../../components/Pill';
 import { Dot } from '../../components/Dot';
+import { CopyButton } from '../../components/CopyButton';
 import { cx } from '../../lib/cx';
 
 /* A task's row: where it stands, its title and tickets, one line on it, when it's due, what you can do, its work, and its subtasks. */
@@ -115,6 +116,17 @@ function RowActions({ task, parent, context }: { task: ShownTask; parent: ShownT
   );
 }
 
+/** The config file a lead you run yourself loads: its path, to copy into your agent's MCP settings. */
+function LeadConfigLine({ path }: { path: string }) {
+  return (
+    <div className="flex items-center gap-2 min-w-0 text-xs text-gray-500 [grid-column:2/-1] max-tablet:[grid-column:1/-1]">
+      <span className="whitespace-nowrap">Lead config</span>
+      <code className="font-mono text-[11.5px] truncate min-w-0" title={path}>{path}</code>
+      <CopyButton label="lead config" text={path} title="the lead config file's path" />
+    </div>
+  );
+}
+
 interface RowProps { task: ShownTask; parent?: ShownTask | null; context: RowContext }
 
 function Row({ task, parent = null, context }: RowProps) {
@@ -139,6 +151,7 @@ function Row({ task, parent = null, context }: RowProps) {
       <DetailLine task={task} />
       <span data-due className={cx('text-xs whitespace-nowrap tabular-nums', (due?.tone && DUE_TONES[due.tone]) || 'text-gray-500', DUE_PLACE)}>{due?.text ?? ''}</span>
       <RowActions task={task} parent={parent} context={context} />
+      {task.leadConfig && !task.closedAs && <LeadConfigLine path={task.leadConfig} />}
       {task.work.length > 0 && (
         <div className="grid gap-1 [grid-column:2/-1] max-tablet:[grid-column:1/-1]" aria-label="Work on this task">
           {task.work.map((work) => (

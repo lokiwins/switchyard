@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Menu, MenuHint, MenuActions } from '../../components/Menu';
 import { readPref, writePref } from '../../lib/prefs';
 import { parentWorkFor } from './logic';
-import type { ShownTask } from './types';
+import type { Lead, ShownTask } from './types';
 import { Button } from '../../components/Button';
 import { CheckField, Field, fieldSelectClass, formClass } from '../../components/Field';
 
@@ -10,17 +10,25 @@ import { CheckField, Field, fieldSelectClass, formClass } from '../../components
  * Start ▾: pick the repo, then Start: the agent on the task in a new
  * worktree, in the switchyard tmux session. A subtask offers its parent's
  * repo first, where it starts from the parent's branch (see src/hub-start.js).
- * A top-level task can start as lead, able to start workers on its subtasks.
+ * A top-level task can start as lead, able to start workers on its subtasks;
+ * or be led from outside: its worktree and a lead config file for an agent you
+ * run yourself (any MCP client), and no session.
  */
 
 // The repo you last started a task in, shared with New task on the Agents page.
 const REPO_PREF = 'switchyard.newTaskRepo';
 
+const LEAD_CHOICES: { lead: Lead; label: string; text: string }[] = [
+  { lead: false, label: 'Just this task', text: ': Claude works on it.' },
+  { lead: true, label: 'Start as lead', text: ': Claude can start workers on subtasks of this task with switchyard\'s tools.' },
+  { lead: 'outside', label: 'Lead from outside', text: ': no session starts. The task\'s row shows a config file that gives your own agent switchyard\'s lead tools.' },
+];
+
 export function StartMenu({ task, repos, parent, onStart }: {
   task: ShownTask;
   repos: { name: string; mainPath: string }[];
   parent: ShownTask | null;
-  onStart: (repo: string, lead: boolean) => void;
+  onStart: (repo: string, lead: Lead) => void;
 }) {
   const [open, setOpen] = useState(false);
   const sorted = [...repos].sort((a, b) => a.name.localeCompare(b.name));
@@ -28,7 +36,7 @@ export function StartMenu({ task, repos, parent, onStart }: {
   const parentRepo = parentWork ? sorted.find((r) => r.name === parentWork.repoName)?.mainPath : undefined;
   const remembered = parentRepo ?? readPref(REPO_PREF);
   const [repo, setRepo] = useState(sorted.find((r) => r.mainPath === remembered)?.mainPath ?? sorted[0]?.mainPath ?? '');
-  const [lead, setLead] = useState(false);
+  const [lead, setLead] = useState<Lead>(false);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     writePref(REPO_PREF, repo);
@@ -47,14 +55,16 @@ export function StartMenu({ task, repos, parent, onStart }: {
           <MenuHint>In <strong>{parentWork.repoName}</strong> it starts from <code>{parentWork.branch}</code>, its parent&apos;s branch, so its work can be merged back there.</MenuHint>
         )}
         {/* Only a top-level task leads: its workers are its subtasks, one level deep. */}
-        {!task.parentId && (
-          <CheckField>
-            <input type="checkbox" name="lead" checked={lead} onChange={(event) => setLead(event.target.checked)} />
-            <span><strong>Start as lead</strong>: Claude can start workers on subtasks of this task with switchyard&apos;s tools, and asks you before using them.</span>
+        {!task.parentId && LEAD_CHOICES.map((choice) => (
+          <CheckField key={String(choice.lead)}>
+            <input type="radio" name="lead" checked={lead === choice.lead} onChange={() => setLead(choice.lead)} />
+            <span><strong>{choice.label}</strong>{choice.text}</span>
           </CheckField>
-        )}
+        ))}
         <MenuActions>
-          <MenuHint>Starts Claude on this task in a new worktree beside the repo, on a branch that names the task, in the switchyard tmux session.</MenuHint>
+          <MenuHint>{lead === 'outside'
+            ? 'Makes a worktree beside the repo, on a branch that names the task, and starts nothing in it.'
+            : 'Starts Claude on this task in a new worktree beside the repo, on a branch that names the task, in the switchyard tmux session.'}</MenuHint>
           <Button type="submit" size="sm">Start</Button>
         </MenuActions>
       </form>
