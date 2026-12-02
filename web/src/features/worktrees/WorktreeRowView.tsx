@@ -8,6 +8,9 @@ import { shellQuote, shortPath } from '../../lib/paths';
 import { sessionDetail, sessionDot, sessionLabel, sessionTitle, type SessionLike } from '../../lib/session-text';
 import type { Capabilities, LiveSession } from '../../lib/types';
 import { TaskFromWork } from '../panes/TaskFromWork';
+import { SessionControls } from '../agents/controls/SessionControls';
+import { ReviewControl } from '../tasks/ReviewControl';
+import { reviewWorktree } from './api';
 import { CleanupMenu } from './CleanupMenu';
 import type { RepoGroup, WorktreeRow } from './types';
 import { Pill } from '../../components/Pill';
@@ -15,7 +18,7 @@ import { Dot } from '../../components/Dot';
 import { cx } from '../../lib/cx';
 import { addedClass, removedClass } from '../../components/classes';
 
-/* A worktree's row: its branch, local changes, PR, agents, last activity, and ways in. */
+/* A worktree's row: its branch, local changes, PR, agents (and its review), last activity, and ways in. */
 
 const MAX_INLINE_SESSIONS = 2;
 
@@ -132,33 +135,63 @@ function InlineSession({ s }: { s: LiveSession }) {
   );
 }
 
-function AgentCell({ w, caps }: { w: WorktreeRow; caps: Capabilities }) {
+/**
+ * Whether a worktree can be reviewed from here: one on a branch, not a task's work (that's reviewed from the
+ * Tasks page, against what the task is for). The main checkout's branch is usually what others are compared with.
+ */
+const canReview = (w: WorktreeRow, caps: Capabilities) => Boolean(caps.tmux && w.branch && !w.prunable && !w.hubTask && !w.isMain);
+// The review line shows: its review, or Review.
+const showsReview = (w: WorktreeRow, caps: Capabilities) => Boolean(w.branch && (w.review || canReview(w, caps)));
+
+const FIRST_REVIEW_TITLE = 'A second Claude reads this branch\'s commits, without changing anything, following Settings › Review Agent Configuration, and reports what it finds. No task or PR says what the branch is for, so it judges the code on its own merits';
+
+/** Review, or once there is one, its badge, its report, its reviewer's controls while it runs, and Review again. */
+function ReviewLine({ w, caps }: { w: WorktreeRow; caps: Capabilities }) {
+  if (!w.branch || !showsReview(w, caps)) return null;
+  const branch = w.branch;
+  const reviewer = w.review?.session;
+  return (
+    <div className="flex flex-wrap items-center gap-2 min-w-0">
+      <ReviewControl review={w.review} onReview={() => reviewWorktree(w.path, branch)} firstTitle={FIRST_REVIEW_TITLE}
+        controls={reviewer ? <SessionControls session={reviewer} approvals={[]} /> : null} />
+    </div>
+  );
+}
+
+function AgentSessions({ w, caps }: { w: WorktreeRow; caps: Capabilities }) {
   const live = [...w.agents.live].sort((a, b) => (b.statusUpdatedAt ?? 0) - (a.statusUpdatedAt ?? 0));
   if (live.length > 0) {
     const hidden = live.length - MAX_INLINE_SESSIONS;
     return (
-      <td>
-        <div className={LINES}>
-          {live.slice(0, MAX_INLINE_SESSIONS).map((s) => <InlineSession key={s.sessionId} s={s} />)}
-          {hidden > 0 && <a className={SECONDARY} href="/">{`+${hidden} more on the Agents page`}</a>}
-        </div>
-      </td>
+      <>
+        {live.slice(0, MAX_INLINE_SESSIONS).map((s) => <InlineSession key={s.sessionId} s={s} />)}
+        {hidden > 0 && <a className={SECONDARY} href="/">{`+${hidden} more on the Agents page`}</a>}
+      </>
     );
   }
   const last = w.agents.last;
-  if (!last) return <td><span className={cx(SMALL, 'text-gray-500')}>—</span></td>;
+  if (!last) return showsReview(w, caps) ? null : <span className={cx(SMALL, 'text-gray-500')}>—</span>;
   const ending = last.transcript ? endStateOf(last.transcript) : null;
+  return (
+    <div className={LINES}>
+      <div className={LINE}>
+        {w.flags.includes('agent-interrupted')
+          ? <Pill tone="amber" title={ending?.hint}><LiveTime since={last.updatedAt} prefix="Interrupted " /></Pill>
+          : <span className={cx(SMALL, 'text-gray-500')} title={ending?.hint}><LiveTime since={last.updatedAt} prefix="Last session " /></span>}
+        <ResumeButton session={last} caps={caps} />
+      </div>
+      <span className={cx(SMALL, STRONG)}>{sessionTitle(last)}</span>
+      <DetailLine session={last} />
+    </div>
+  );
+}
+
+function AgentCell({ w, caps }: { w: WorktreeRow; caps: Capabilities }) {
   return (
     <td>
       <div className={LINES}>
-        <div className={LINE}>
-          {w.flags.includes('agent-interrupted')
-            ? <Pill tone="amber" title={ending?.hint}><LiveTime since={last.updatedAt} prefix="Interrupted " /></Pill>
-            : <span className={cx(SMALL, 'text-gray-500')} title={ending?.hint}><LiveTime since={last.updatedAt} prefix="Last session " /></span>}
-          <ResumeButton session={last} caps={caps} />
-        </div>
-        <span className={cx(SMALL, STRONG)}>{sessionTitle(last)}</span>
-        <DetailLine session={last} />
+        <AgentSessions w={w} caps={caps} />
+        <ReviewLine w={w} caps={caps} />
       </div>
     </td>
   );

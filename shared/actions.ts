@@ -80,6 +80,7 @@ export const ACTION_BODIES = {
   '/api/hub/tasks/worktree-choice': z.strictObject({ path: text, keep: flag }),
   '/api/hub/tasks/start': z.strictObject({ id: text, repo: text, lead: flag.optional(), provider: nullableText }),
   '/api/hub/tasks/review': z.strictObject({ id: text, path: text }),
+  '/api/worktrees/review': z.strictObject({ path: text }),
   '/api/checks/run': z.strictObject({ path: text, name: optionalText }),
   '/api/hub/ticket/status': z.strictObject({ url: text, status: text }),
   '/api/task-tools/connect': z.strictObject({ tool: text, token: text }),

@@ -25,11 +25,11 @@ function ReviewButton({ label, title, onReview }: { label: string; title: string
 
 const FIRST_TITLE = 'A second Claude reads this work, without changing it, following Settings › Review Agent Configuration, and reports what it finds';
 
-/** `controls` are the running reviewer's session's (answer its prompts, Terminal, Jump…). */
-export function ReviewControl({ review, onReview, controls, heading = 'Review' }: {
-  review?: Review | null; onReview: () => Promise<unknown>; controls?: ReactNode; heading?: string;
+/** `controls` are the running reviewer's session's (answer its prompts, Terminal, Jump…); `firstTitle` says what Review does. */
+export function ReviewControl({ review, onReview, controls, heading = 'Review', firstTitle = FIRST_TITLE }: {
+  review?: Review | null; onReview: () => Promise<unknown>; controls?: ReactNode; heading?: string; firstTitle?: string;
 }) {
-  if (!review) return <ReviewButton label="Review" title={FIRST_TITLE} onReview={onReview} />;
+  if (!review) return <ReviewButton label="Review" title={firstTitle} onReview={onReview} />;
   const { text, tone } = reviewLabel(review);
   const running = review.state === 'reviewing' || Boolean(review.session);
   // New commits on top of a review that reported are re-reviewed on their own (the server reviews it all if the history was rewritten).

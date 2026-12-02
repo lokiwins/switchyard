@@ -113,6 +113,7 @@ const DIRECT_ACTIONS = {
   '/api/hub/tasks/reopen': 'taskHub.reopen',
   '/api/hub/tasks/start': 'hubStarter.start',
   '/api/hub/tasks/review': 'reviews.start',
+  '/api/worktrees/review': 'reviews.startWorktree',
   '/api/checks/run': 'checks.start',
   '/api/hub/ticket/status': 'ticketDetails.setStatus',
   '/api/task-tools/connect': 'taskTools.connect',
@@ -153,6 +154,7 @@ const PAGE_BODIES = {
   '/api/hub/tasks/worktree-choice': { path: '/code/shop-fix', keep: false },
   '/api/hub/tasks/start': { id: 't1', repo: '/code/shop', lead: true },
   '/api/hub/tasks/review': { id: 't1', path: '/code/shop-fix' },
+  '/api/worktrees/review': { path: '/code/shop-spike' },
   '/api/checks/run': { path: '/code/shop-fix', name: 'test' },
   '/api/hub/ticket/status': { url: 'https://github.com/acme/shop/issues/3', status: 'closed' },
   '/api/task-tools/connect': { tool: 'clickup', token: 'pk_1_abc' },
@@ -301,6 +303,7 @@ test('the board: each worktree says whether a task can be made from it, and a pa
     'stateService.getState': async () => ({ generatedAt: 5, repos: [{ name: 'shop', worktrees: [{ path: '/code/shop', branch: 'fix' }] }] }),
     'taskHub.list': async () => [],
     'taskSources.canMake': (worktree) => worktree.branch !== 'main',
+    'reviews.forWorktrees': async () => ({}),
   });
   await withServer(services, async ({ send }) => {
     const first = await send({ path: '/api/state' });
@@ -310,6 +313,25 @@ test('the board: each worktree says whether a task can be made from it, and a pa
     const again = await send({ path: '/api/state', headers: { 'If-None-Match': first.headers.etag } });
     assert.equal(again.status, 304);
     assert.equal(again.text, '');
+  });
+});
+
+test("the board: a worktree's review is on its row, and the reviewer's session isn't listed as the worktree's own", async () => {
+  const reviewer = { sessionId: 'rev', status: 'busy' };
+  const { services } = fakeServices({
+    ...quietBadges,
+    'stateService.getState': async () => ({ generatedAt: 5, repos: [{ name: 'shop', worktrees: [
+      { path: '/code/shop-spike', branch: 'spike', agents: { live: [{ sessionId: 'own' }, reviewer], recent: [] } },
+    ] }] }),
+    'taskHub.list': async () => [],
+    'taskSources.canMake': () => true,
+    'reviews.forWorktrees': async () => ({ '/code/shop-spike': { path: '/code/shop-spike', sessionId: 'rev', state: 'reviewing' } }),
+  });
+  await withServer(services, async ({ send }) => {
+    const [row] = (await send({ path: '/api/state' })).json.data.repos[0].worktrees;
+    assert.deepEqual(row.agents.live, [{ sessionId: 'own' }]);
+    assert.equal(row.review.state, 'reviewing');
+    assert.deepEqual(row.review.session, reviewer);
   });
 });
 

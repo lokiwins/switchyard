@@ -80,6 +80,7 @@ export const POST_ROUTES = {
   '/api/hub/tasks/worktree-choice': chooseWorktree,
   '/api/hub/tasks/start': ({ hubStarter }, body) => hubStarter.start(body),
   '/api/hub/tasks/review': ({ reviews }, body) => reviews.start(body),
+  '/api/worktrees/review': ({ reviews }, body) => reviews.startWorktree(body),
   '/api/checks/run': ({ checks }, body) => checks.start(body),
   '/api/hub/ticket/status': ({ ticketDetails }, body) => ticketDetails.setStatus(body),
   '/api/task-tools/connect': ({ taskTools }, body) => taskTools.connect(body),

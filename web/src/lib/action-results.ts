@@ -38,6 +38,7 @@ interface ActionResults {
   '/api/hub/tasks/delete': ChangeResult;
   '/api/hub/tasks/start': ChangeResult;
   '/api/hub/tasks/review': ChangeResult;
+  '/api/worktrees/review': { sessionId: string; window: string; since: string | null; rewritten: boolean };
   '/api/checks/run': ChangeResult;
   '/api/task-tools/connect': ToolsChange;
   '/api/task-tools/disconnect': ToolsChange;
