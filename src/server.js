@@ -201,7 +201,8 @@ async function main() {
   const clickupApi = process.env.SWITCHYARD_CLICKUP_API ?? CLICKUP_API;
   const githubIssues = createGithubIssues({ issueRepos: () => config.settings.github.issueRepos });
   const taskTools = createTaskTools({ clickupFor: (token) => createClickUp({ token, baseUrl: clickupApi }), github: githubIssues });
-  const taskHub = createTaskHub();
+  // A task saved (a subtask closed, say) can move a worker's state, which a lead may be waiting on.
+  const taskHub = createTaskHub({ onChange: () => agentFeed.changed() });
   const ticketDetails = createTicketDetails({ taskTools, github: githubIssues });
   const freshRepos = () => stateService.getSessions({ force: true }).then((s) => s.repos);
   // Start as lead: Claude gets switchyard's MCP server, with a token for its own task's workers.
@@ -252,6 +253,8 @@ async function main() {
   });
   const leadTools = createLeadTools({
     taskHub, hubStarter, getRepos: freshRepos, actions, checkResults: (options) => checks.results(options), reviewStatus: reviews.status,
+    // Every change the Agents page hears of, a waiting lead hears too (see worker-wait.js).
+    watchChanges: (listener) => agentFeed.watch(listener),
   });
   const mcpEndpoint = createMcpEndpoint({ leadFrom: leadAccess.leadFrom, toolsFor: leadTools.forLead });
   const taskSources = createTaskSources({

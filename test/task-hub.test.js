@@ -190,3 +190,15 @@ test('a review is noted on its task: the latest one for each worktree', async ()
   assert.deepEqual(saved.reviews, [{ path: '/code/b', sessionId: 's2', startedAt: 2 }, { path: '/code/a', sessionId: 's3', startedAt: 3 }]);
   await assert.rejects(hub.noteReview('sy-gone00', { path: '/x', sessionId: 's', startedAt: 1 }), (error) => error.status === 404);
 });
+
+test('every saved change is announced, so a lead waiting on its workers hears a subtask close', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'switchyard-hub-'));
+  let announced = 0;
+  const hub = createTaskHub({ file: createJsonFile(dir, 'tasks.json'), now: () => NOW, onChange: () => { announced += 1; } });
+  const task = await hub.create({ title: 'Ship it' });
+  await hub.close({ id: task.id, as: 'done' });
+  assert.equal(announced, 2);
+  // A refused change saves nothing, so says nothing.
+  await assert.rejects(hub.close({ id: 'sy-nope00', as: 'done' }));
+  assert.equal(announced, 2);
+});
