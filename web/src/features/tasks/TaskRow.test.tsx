@@ -72,6 +72,8 @@ describe('TaskRow', () => {
     expect(line.textContent).toMatch(/Write the guide needs you/);
     expect(within(line).getByRole('button', { name: 'Allow' })).toBeTruthy();
     expect(within(line).getByRole('button', { name: 'Deny' })).toBeTruthy();
+  });
+
   it('folds a lead\'s ended workers into a count you click to show them; the rest show as they are', () => {
     const sub = (id: string, title: string, state: string) => task({ id, title, parentId: 'sy-abc123', state });
     row(task({ subtasks: [sub('sy-w1', 'Write the guide', 'working'), sub('sy-w2', 'Add a licence', 'ended'), sub('sy-w3', 'Fix the typo', 'ended')] }));
