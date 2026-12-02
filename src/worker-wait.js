@@ -5,8 +5,8 @@ import { ActionError } from './errors.js';
  * instead of asking for their states over and over, it asks once and is
  * answered when one moves. switchyard tells it when anything may have
  * changed (a session starting, ending or finishing a turn, a prompt, a
- * subtask closing); each time, the workers are read again and compared with
- * the states the lead knew. A session counting as stuck happens with no
+ * subtask closing, a check finishing); each time, the workers are read again
+ * and compared with what the lead last saw of them (see baselineFor). A session counting as stuck happens with no
  * change to tell, so the wait also wakes when the next one is due.
  */
 
@@ -14,24 +14,35 @@ import { ActionError } from './errors.js';
 export const WAIT = Object.freeze({ defaultSeconds: 240, maxSeconds: 600, perLead: 4 });
 
 /**
- * @typedef {{ id: string, state: string }} WorkerLike
+ * @typedef {{ id: string, state: string, worktrees?: { checks?: { name: string, state: string }[] }[] }} WorkerLike
  * @typedef {{ workers: WorkerLike[], nextStuckAt: number | null }} WorkersNow
  */
 
-/** The ids of the workers whose state isn't the one in `baseline`; a worker not in it counts as moved. */
-const movedIn = (workers, baseline) => workers.filter((w) => baseline.get(w.id) !== w.state).map((w) => w.id);
+/** A worker's checks and their states, as one string to compare. */
+export const checksOf = (worker) => JSON.stringify((worker.worktrees ?? []).map((w) => (w.checks ?? []).map((c) => [c.name, c.state])));
+
+/**
+ * The ids of the workers whose state isn't the one in `baseline`, or whose checks have moved; a worker not in it counts as moved.
+ * @param {WorkerLike[]} workers
+ * @param {Map<string, { state: string, checks: string }>} baseline
+ */
+const movedIn = (workers, baseline) => workers
+  .filter((w) => baseline.get(w.id)?.state !== w.state || baseline.get(w.id)?.checks !== checksOf(w))
+  .map((w) => w.id);
 
 /**
  * Wait until a worker's state differs from what the lead knew, or the time runs out.
  * @param {{ read: () => Promise<WorkersNow>, watchChanges: (listener: () => void) => () => void,
- *   known?: Record<string, string>, timeoutMs: number, signal?: AbortSignal | undefined }} options
- *   `read` gives the workers now; `known` the states the lead last saw (any left out: as they are now).
+ *   baselineFor?: (worker: WorkerLike) => { state: string, checks: string }, timeoutMs: number, signal?: AbortSignal | undefined }} options
+ *   `read` gives the workers now; `baselineFor` what the lead last saw of a worker (by default: as it is now).
  * @returns {Promise<{ workers: WorkerLike[], changed: string[], timedOut: boolean }>}
  */
-export async function waitForChange({ read, watchChanges, known = {}, timeoutMs, signal }) {
+export async function waitForChange({
+  read, watchChanges, baselineFor = (w) => ({ state: w.state, checks: checksOf(w) }), timeoutMs, signal,
+}) {
   if (signal?.aborted) throw cancelled();
   const first = await read();
-  const baseline = new Map(first.workers.map((w) => [w.id, known[w.id] ?? w.state]));
+  const baseline = new Map(first.workers.map((w) => [w.id, baselineFor(w)]));
   const moved = movedIn(first.workers, baseline);
   if (moved.length > 0) return { workers: first.workers, changed: moved, timedOut: false };
   return new Promise((resolve, reject) => {
