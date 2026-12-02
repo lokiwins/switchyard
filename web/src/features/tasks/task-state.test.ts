@@ -186,6 +186,16 @@ test('subtasks are listed under their parent, each with its own state, not in th
   expect(all[0]?.subtasks?.map((t) => [t.id, t.state])).toStrictEqual([['sy-child1', 'working']]);
 });
 
+test('a task whose worker needs you needs you too, so it sorts first; a closed one stays closed', () => {
+  const parent = task({ id: 'sy-parent', title: 'Ship the cart', work: [work({ path: '/code/shop-p', live: [session({ status: 'busy' })] })] });
+  const child = task({ id: 'sy-child1', title: 'Fix the totals', parentId: 'sy-parent', work: [work({ path: '/code/shop-c', live: [session({ status: 'idle', needsYou: true })] })] });
+  const [group] = groupTasks([child, parent], NOW);
+  expect(group?.key).toBe('needs-you');
+  expect(group?.tasks[0]?.state).toBe('needs-you');
+  const closed = groupTasks([child, { ...parent, closedAs: 'done' }], NOW).flatMap((g) => g.tasks);
+  expect(closed[0]?.state).toBe('done');
+});
+
 test('a subtask whose parent isn\'t listed (filtered out, say) is listed on its own', () => {
   const child = task({ id: 'sy-child1', title: 'Fix the totals', parentId: 'sy-parent' });
   expect(groupTasks([child], NOW).flatMap((g) => g.tasks).map((t) => t.id)).toStrictEqual(['sy-child1']);

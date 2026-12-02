@@ -60,6 +60,20 @@ describe('TaskRow', () => {
     expect(within(row(task())).queryByText(/Lead config/)).toBeNull();
   });
 
+  it('shows on the lead\'s own row each worker that needs you, with its prompt\'s controls', () => {
+    const asking = { sessionId: 's9', pid: 1, cwd: '/code/shop-w1', status: 'idle', needsYou: true, statusUpdatedAt: 0 };
+    const worker = task({ id: 'sy-w1', title: 'Write the guide', parentId: 'sy-abc123', state: 'needs-you', work: [work({ path: '/code/shop-w1', live: [asking] })] });
+    const quiet = task({ id: 'sy-w2', title: 'Add a licence', parentId: 'sy-abc123', state: 'working', work: [work({ path: '/code/shop-w2', live: [{ ...asking, sessionId: 's8', needsYou: false, status: 'busy' }] })] });
+    const approvals = [{ id: 'a1', sessionId: 's9', toolName: 'Bash', summary: 'npm test' }];
+    render(withQueries(<ul><TaskRow task={task({ subtasks: [worker, quiet] })} context={{ ...CONTEXT, approvals }} /></ul>));
+    const asks = document.querySelectorAll('[data-worker-asks]');
+    expect(asks).toHaveLength(1);
+    const line = asks[0] as HTMLElement;
+    expect(line.textContent).toMatch(/Write the guide needs you/);
+    expect(within(line).getByRole('button', { name: 'Allow' })).toBeTruthy();
+    expect(within(line).getByRole('button', { name: 'Deny' })).toBeTruthy();
+  });
+
   it('on a phone leaves out an empty line or due day rather than an empty row', () => {
     const due = row(task({ notes: '' })).querySelector('[data-due]');
     expect(classes(due)).toContain('max-phone:empty:hidden');
