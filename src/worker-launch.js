@@ -16,6 +16,19 @@ const WORKERS_DIR = 'workers';
 const CLAUDE_DEFAULT = 'claude';
 
 /**
+ * How a review agent starts under Settings › Workers: in the mode chosen there (none for "Your Claude default"), and
+ * allowed the tools listed there on top of its own `settings`. Its deny rules stay, and hold in every mode.
+ * @param {{ permissions: { allow: readonly string[], deny: readonly string[] } }} settings
+ * @param {{ permissionMode: string, allowedTools: readonly string[] }} workers
+ */
+export function underWorkers(settings, { permissionMode, allowedTools }) {
+  return {
+    permissionMode: permissionMode === CLAUDE_DEFAULT ? undefined : permissionMode,
+    settings: { ...settings, permissions: { ...settings.permissions, allow: [...settings.permissions.allow, ...allowedTools] } },
+  };
+}
+
+/**
  * @param {{ dir: string, withHooks?: ((settings: object) => object) | null }} deps `dir` is switchyard's own folder (see
  *   json-store.js); `withHooks` adds the session event hooks (see session-events.js), so every worker gets a file.
  */

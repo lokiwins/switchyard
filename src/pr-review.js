@@ -11,6 +11,8 @@ import { parsePrRef } from './prs.js';
 import { REVIEWER_SETTINGS } from './review.js';
 import { freeWindowName, runInWindow } from './task-session.js';
 import { log } from './log.js';
+import { DEFAULT_SETTINGS } from './settings.js';
+import { underWorkers } from './worker-launch.js';
 
 /*
  * PR review: a read-only Claude reviews a pull request that asks for your
@@ -96,7 +98,9 @@ function reviewPrompt(ref, title, file, since = null) {
 /**
  * @param {{ getRepos: () => Promise<object[]>, tmux, provider: () => import('./agents/providers.js').AgentProvider, readReply: (cwd, sessionId) => Promise<string|null>,
  *   instructions: () => string, dir: string, endSession: (body) => Promise<unknown>, fetchPr?, fetchState?,
- *   starts?: { track }, limit?: { check }, withHooks?, rediscover?, newSessionId?, now?, gitEnv?: object }} deps
+ *   starts?: { track }, limit?: { check }, withHooks?, rediscover?, newSessionId?, now?, gitEnv?: object,
+ *   workers?: () => { permissionMode: string, allowedTools: readonly string[] } }} deps
+ *   `workers()` is Settings › Workers (how its reviewer starts), read each time.
  *   `getRepos()` gives the repos as switchyard lists them, each with `github` (owner/name) and its worktrees' live sessions.
  */
 export function createPrReviews({
@@ -104,9 +108,11 @@ export function createPrReviews({
   fetchPr = fetchPrForReview, fetchState = fetchPrState,
   starts = { track: () => {} }, limit = { check: async () => {} }, withHooks = (settings) => settings,
   rediscover = async () => {}, newSessionId = randomUUID, now = Date.now, gitEnv = {},
+  workers = () => DEFAULT_SETTINGS.workers,
 }) {
   const file = createJsonFile(dir, 'pr-reviews.json');
-  const settingsFile = join(dir, 'reviewer.settings.json');
+  // Its own file: a task's reviewer (see review.js) starting meanwhile doesn't rewrite its rules.
+  const settingsFile = join(dir, 'pr-reviewer.settings.json');
   const instructionsFile = (ref) => join(dir, 'pr-reviews', `${ref.repo.replace('/', '__')}-${ref.number}.md`);
   // The last review's report, for a re-review of the commits since it.
   const previousFile = (ref) => join(dir, 'pr-reviews', `${ref.repo.replace('/', '__')}-${ref.number}.previous.md`);
@@ -260,12 +266,13 @@ export function createPrReviews({
       else await rm(previousFile(ref), { force: true });
       const told = fillInstructions(instructions(), facts) + (since ? sinceLastReview(since, previousFile(ref)) : '');
       await writePrivateFile(dirname(instructionsPath), instructionsPath, told);
-      await writePrivateFile(dir, settingsFile, `${JSON.stringify(withHooks(prReviewerSettings(dir)), null, 2)}\n`);
+      const { permissionMode, settings } = underWorkers(prReviewerSettings(dir), workers());
+      await writePrivateFile(dir, settingsFile, `${JSON.stringify(withHooks(settings), null, 2)}\n`);
       // Kept before Claude starts, so a reviewer is never running that switchyard doesn't know of.
       await save({ ...await load(), [key]: { repo: ref.repo, number: ref.number, path, mainPath: repo.mainPath, sessionId, startedAt: now(), headSha, since, rewritten } });
       const command = agent.launchCommand(reviewPrompt(ref, facts.title, instructionsPath, since), {
         // Isolated: the PR's own .claude settings, hooks and CLAUDE.md, and your MCP servers, stay out of it.
-        name: `PR review · ${basename(repo.mainPath)}#${ref.number}`, sessionId, permissionMode: 'manual', settings: settingsFile, isolated: true,
+        name: `PR review · ${basename(repo.mainPath)}#${ref.number}`, sessionId, permissionMode, settings: settingsFile, isolated: true,
       });
       const window = await freeWindowName(tmux, `review-${basename(repo.mainPath)}-${ref.number}`);
       const opened = await runInWindow(tmux, { name: window, cwd: path, command });
