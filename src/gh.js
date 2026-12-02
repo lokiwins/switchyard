@@ -1,5 +1,6 @@
 import { run } from './exec.js';
 import { createGhUsage } from './gh-usage.js';
+import { messageOf } from './errors.js';
 
 /*
  * Every call switchyard makes to GitHub goes through gh(). When GitHub answers
@@ -34,7 +35,7 @@ export function createGh({ exec = (args) => run('gh', args), now = Date.now, usa
       if (!paused()) pauseMs = 0;
       return output;
     } catch (error) {
-      if (!RATE_LIMITED.test(error.message)) {
+      if (!RATE_LIMITED.test(messageOf(error))) {
         log('failed');
         throw error;
       }

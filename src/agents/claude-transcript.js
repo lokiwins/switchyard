@@ -3,6 +3,7 @@ import { open } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { currentActivity, lastReply, replyText } from './claude-activity.js';
 import { contextSize } from './context-tokens.js';
+import { codeOf } from '../errors.js';
 
 const TAIL_BYTES = 256 * 1024;
 const SCAN_CHUNK_BYTES = 1024 * 1024;
@@ -196,7 +197,7 @@ export async function firstPrompt(file) {
     }
     return null;
   } catch (error) {
-    if (error.code === 'ENOENT') return null;
+    if (codeOf(error) === 'ENOENT') return null;
     throw error;
   } finally {
     lines.close();

@@ -1,5 +1,5 @@
-import YAML from 'yaml';
-import { ActionError } from './errors.js';
+import YAML, { YAMLParseError } from 'yaml';
+import { ActionError, codeOf, messageOf } from './errors.js';
 
 /*
  * Settings › Checks is edited as YAML: each repo, then its named checks (or
@@ -21,9 +21,9 @@ export function commandsFromText(text) {
   try {
     parsed = YAML.parse(String(text ?? ''));
   } catch (error) {
-    const line = error.linePos?.[0]?.line;
-    const hint = error.code === 'BLOCK_AS_IMPLICIT_KEY' ? ' (put a command with ": " in it in quotes)' : '';
-    throw new ActionError(400, `Check commands, ${line ? `line ${line}: ` : ''}${error.message.split('\n')[0].replace(/ at line \d+, column \d+:?$/, '')}${hint}`);
+    const line = error instanceof YAMLParseError ? error.linePos?.[0]?.line : undefined;
+    const hint = codeOf(error) === 'BLOCK_AS_IMPLICIT_KEY' ? ' (put a command with ": " in it in quotes)' : '';
+    throw new ActionError(400, `Check commands, ${line ? `line ${line}: ` : ''}${messageOf(error).split('\n')[0].replace(/ at line \d+, column \d+:?$/, '')}${hint}`);
   }
   if (parsed === null || parsed === undefined) return {};
   if (!isObject(parsed)) throw new ActionError(400, 'Check commands: start each line with a repo name and a colon, such as "billing-api:"');

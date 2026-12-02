@@ -1,4 +1,5 @@
 import { run } from './exec.js';
+import { messageOf } from './errors.js';
 
 /*
  * A worker's work as its lead needs it (see lead-tools.js): the commits on
@@ -44,6 +45,6 @@ export async function gitReport({ path, base }) {
     if (!base) return { base: null, commits: null, moreCommits: false, changes: null, uncommitted };
     return { base, ...await againstBase(path, base), uncommitted };
   } catch (error) {
-    return { base, error: error.message };
+    return { base, error: messageOf(error) };
   }
 }

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isProcessAlive, processInfo as readProcessInfo, startTimesMatch } from './agents/process.js';
 import { parseScreenPrompt } from './agents/screen-prompt.js';
-import { ActionError } from './errors.js';
+import { ActionError, codeOf, messageOf } from './errors.js';
 import { run } from './exec.js';
 import { shellQuote } from './shell.js';
 import { canAnswerIn, canTypeInto, createTerminal, ttyOf } from './terminal.js';
@@ -125,7 +125,7 @@ export function createActionService({
     try {
       await step();
     } catch (error) {
-      throw new ActionError(502, `Could not open ${label}: ${error.message}`);
+      throw new ActionError(502, `Could not open ${label}: ${messageOf(error)}`);
     }
   }
 
@@ -318,7 +318,7 @@ export function createActionService({
       try {
         signal(target, name);
       } catch (error) {
-        if (error.code === 'ESRCH') return { ended: true, where: session.host?.label ?? null };
+        if (codeOf(error) === 'ESRCH') return { ended: true, where: session.host?.label ?? null };
         throw error;
       }
       if (await exitsWithin(session.pid, waitMs)) return { ended: true, where: session.host?.label ?? null };

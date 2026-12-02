@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSettings } from './settings.js';
+import { messageOf } from './errors.js';
 
 const DEFAULT_PORT = 4477;
 const DEFAULT_ROOT_CANDIDATES = ['~/work', '~/code', '~/src', '~/projects', '~/dev'];
@@ -18,7 +19,7 @@ function readConfigFile() {
   try {
     return JSON.parse(readFileSync(CONFIG_FILE, 'utf8'));
   } catch (error) {
-    throw new Error(`Could not parse ${CONFIG_FILE}: ${error.message}`, { cause: error });
+    throw new Error(`Could not parse ${CONFIG_FILE}: ${messageOf(error)}`, { cause: error });
   }
 }
 

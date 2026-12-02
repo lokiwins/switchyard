@@ -2,6 +2,7 @@ import { mapLimit } from './exec.js';
 import { gh } from './gh.js';
 import { DEFAULT_SETTINGS } from './settings.js';
 import { log } from './log.js';
+import { messageOf } from './errors.js';
 
 const GH_CONCURRENCY = 4;
 // statusCheckRollup is expensive; requesting it for many PRs at once makes
@@ -171,7 +172,7 @@ export async function fetchBranchPrs(requests, { runGh = gh } = {}) {
     try {
       return { byRepo: await queryBranchPrs(chunk, runGh), errors: [] };
     } catch (error) {
-      if (chunk.length === 1) return { byRepo: {}, errors: [{ source: 'github', message: `${chunk[0].repo}: ${error.message}` }] };
+      if (chunk.length === 1) return { byRepo: {}, errors: [{ source: 'github', message: `${chunk[0].repo}: ${messageOf(error)}` }] };
       const alone = await mapLimit(chunk, GH_CONCURRENCY, (request) => fetchBranchPrs([request], { runGh }));
       return { byRepo: Object.assign({}, ...alone.map((a) => a.byRepo)), errors: alone.flatMap((a) => a.errors) };
     }

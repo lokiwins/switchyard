@@ -1,4 +1,5 @@
 import { chmod, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises';
+import { codeOf } from './errors.js';
 
 /*
  * The Claude Code hook that sends permission prompts to switchyard. It lives
@@ -47,7 +48,7 @@ export async function readClaudeSettings(file) {
   try {
     text = await readFile(file, 'utf8');
   } catch (error) {
-    if (error.code === 'ENOENT') return {};
+    if (codeOf(error) === 'ENOENT') return {};
     throw error;
   }
   try {

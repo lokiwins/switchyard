@@ -1,3 +1,4 @@
+import { messageOf } from './errors.js';
 /*
  * The Tasks page's actions on a task as a whole: make one, close or delete
  * it with its subtasks (putting their work away, see task-cleanup.js), and
@@ -22,7 +23,7 @@ async function forgetFiles(taskFiles, id) {
     for (const files of taskFiles) await files.forget(id);
     return null;
   } catch (error) {
-    return `Couldn't remove ${id}'s lead or worker files: ${error.message}`;
+    return `Couldn't remove ${id}'s lead or worker files: ${messageOf(error)}`;
   }
 }
 

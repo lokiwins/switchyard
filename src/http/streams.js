@@ -1,4 +1,4 @@
-import { ActionError } from '../errors.js';
+import { ActionError, messageOf } from '../errors.js';
 import { SSE_HEADERS, sendJson, sendActionError } from './respond.js';
 import { navFor, agentsPayload } from './payloads.js';
 
@@ -30,7 +30,7 @@ export async function streamAgents(req, res, services) {
     send(await agentsPayload(services, await stateService.getSessions()));
     agentFeed.changed();
   } catch (error) {
-    res.write(`event: failure\ndata: ${JSON.stringify({ error: error.message })}\n\n`);
+    res.write(`event: failure\ndata: ${JSON.stringify({ error: messageOf(error) })}\n\n`);
   }
 }
 
@@ -90,7 +90,7 @@ export async function streamPrs(req, res, services) {
   try {
     await send(await prService.getPrs());
   } catch (error) {
-    res.write(`event: failure\ndata: ${JSON.stringify({ error: error.message })}\n\n`);
+    res.write(`event: failure\ndata: ${JSON.stringify({ error: messageOf(error) })}\n\n`);
   }
 }
 

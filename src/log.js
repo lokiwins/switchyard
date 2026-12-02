@@ -10,12 +10,12 @@
  * the log); the next time it is, it says how many were left out.
  */
 
+import { messageOf } from './errors.js';
+
 // How long the same failure stays quiet after it's written.
 const REPEAT_MS = 10 * 60_000;
 // Past this many different failures remembered, the stale ones are forgotten.
 const MAX_REMEMBERED = 200;
-
-const messageOf = (error) => (error instanceof Error ? error.message : String(error));
 
 export function createLogger({ write = (text) => process.stderr.write(text), now = Date.now, repeatMs = REPEAT_MS } = {}) {
   // `${what}\n${message}` -> { at: when it was last written, left: how many since were left out }

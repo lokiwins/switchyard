@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readdir, rename } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { ActionError } from './errors.js';
+import { ActionError, messageOf } from './errors.js';
 import { createJsonFile, defaultStoreDir } from './json-store.js';
 import { log } from './log.js';
 
@@ -162,7 +162,7 @@ export function createSessionRemoval({
         await Promise.all(done.map((move) => rename(move.to, move.from).catch((error) => {
           log.warn(`putting ${move.from} back from the Trash (it's still at ${move.to})`, error);
         })));
-        throw new ActionError(500, `Could not move the transcript to the Trash: ${error.message}`);
+        throw new ActionError(500, `Could not move the transcript to the Trash: ${messageOf(error)}`);
       }
       trashed.set(sessionId, { at: now(), moves });
       onChange();

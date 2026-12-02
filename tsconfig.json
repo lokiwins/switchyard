@@ -8,11 +8,12 @@
     "allowJs": true,
     "checkJs": true,
     // Not "strict": TypeScript 7 is strict by default, and strict asks for a type on every parameter
-    // (noImplicitAny: about 2,000 of them). Its other checks are on, one by one (useUnknownInCatchVariables next).
+    // (noImplicitAny: about 2,000 of them). Its other checks are on, one by one.
     "strict": false,
     "strictNullChecks": true,
     "strictPropertyInitialization": true,
     "exactOptionalPropertyTypes": true,
+    "useUnknownInCatchVariables": true,
     "strictFunctionTypes": true,
     "strictBindCallApply": true,
     "noImplicitThis": true,

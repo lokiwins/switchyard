@@ -1,6 +1,6 @@
 import { accessSync, constants } from 'node:fs';
 import { delimiter, join } from 'node:path';
-import { ActionError } from './errors.js';
+import { ActionError, messageOf } from './errors.js';
 import { run } from './exec.js';
 import { shellQuoteAlways } from './shell.js';
 import { log } from './log.js';
@@ -116,8 +116,8 @@ export function createTmux({ exec = run, locate = () => findOnPath('tmux'), sock
         ? await exec(locate(), on(args), { env: { ...process.env, PATH: LOGIN_PATH } })
         : await exec('tmux', on(args), encoding ? { encoding } : undefined);
     } catch (error) {
-      if (/ENOENT/.test(error.message)) throw new TmuxError(501, 'tmux is not installed (brew install tmux)');
-      throw new TmuxError(502, `tmux: ${error.message}`);
+      if (/ENOENT/.test(messageOf(error))) throw new TmuxError(501, 'tmux is not installed (brew install tmux)');
+      throw new TmuxError(502, `tmux: ${messageOf(error)}`);
     }
   }
 
@@ -178,13 +178,13 @@ export function createTmux({ exec = run, locate = () => findOnPath('tmux'), sock
       try {
         return await open(inSession);
       } catch (error) {
-        if (error.status !== 502) throw error;
+        if (!(error instanceof ActionError) || error.status !== 502) throw error;
       }
       try {
         return await open(newSession);
       } catch (error) {
         // Another task started the session in between: add the window to it.
-        if (!/duplicate session/.test(error.message)) throw error;
+        if (!/duplicate session/.test(messageOf(error))) throw error;
         return await open(inSession);
       }
     },
@@ -270,7 +270,7 @@ export function createTmux({ exec = run, locate = () => findOnPath('tmux'), sock
           return tty && controlMode === '1' ? [tty] : [];
         });
       } catch (error) {
-        if (!tmuxAbsent(error) && !/can't find session/.test(error.message)) log.warn('listing tmux clients', error);
+        if (!tmuxAbsent(error) && !/can't find session/.test(messageOf(error))) log.warn('listing tmux clients', error);
         return [];
       }
     },

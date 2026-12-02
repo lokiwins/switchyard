@@ -1,4 +1,4 @@
-import { ActionError } from './errors.js';
+import { ActionError, messageOf } from './errors.js';
 
 /*
  * ClickUp's REST API (v2), with a personal API token: the token goes as the
@@ -89,7 +89,7 @@ export function createClickUp({ token, baseUrl = CLICKUP_API, fetch = globalThis
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch (error) {
-      throw new ActionError(502, `Could not reach ClickUp: ${error.message}`);
+      throw new ActionError(502, `Could not reach ClickUp: ${messageOf(error)}`);
     }
     if (!response.ok) throw await failureOf(response);
     try {

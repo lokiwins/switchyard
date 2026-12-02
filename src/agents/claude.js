@@ -11,6 +11,7 @@ import { createProcessStarts, isProcessAlive, startTimesMatch } from './process.
 import { parseScreenPrompt } from './screen-prompt.js';
 import { log } from '../log.js';
 import { createIdleMap } from '../idle-map.js';
+import { codeOf } from '../errors.js';
 
 export { summarizeTranscript, transcriptDirName } from './claude-transcript.js';
 
@@ -159,7 +160,7 @@ export function createClaudeProvider({
       return text;
     } catch (error) {
       // A transcript that's gone has no reply.
-      if (error.code !== 'ENOENT') log.warn(`reading the last reply in ${file}`, error);
+      if (codeOf(error) !== 'ENOENT') log.warn(`reading the last reply in ${file}`, error);
       return null;
     }
   }
@@ -173,7 +174,7 @@ export function createClaudeProvider({
       return withEvents(basename(file, '.jsonl'), summary);
     } catch (error) {
       // A transcript deleted since it was listed is left out.
-      if (error.code !== 'ENOENT') log.warn(`reading ${file}`, error);
+      if (codeOf(error) !== 'ENOENT') log.warn(`reading ${file}`, error);
       return null;
     }
   }

@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { fillInstructions, parsePrVerdict } from '../shared/pr-review.ts';
-import { ActionError } from './errors.js';
+import { ActionError, messageOf } from './errors.js';
 import { run } from './exec.js';
 import { fetchPrForReview, fetchPrState } from './github.js';
 import { createJsonFile, writePrivateFile } from './json-store.js';
@@ -256,7 +256,7 @@ export function createPrReviews({
       const { [key]: _started, ...rest } = await load();
       await save(saved ? { ...rest, [key]: saved } : rest).catch((error) => log.warn('saving PR reviews', error));
       if (!saved) await removeCheckout(repo.mainPath, { ...ref, path }).catch((error) => log.warn(`removing ${path} after its review failed to start`, error));
-      throw error instanceof ActionError ? error : new ActionError(500, `Could not start the reviewer of ${key}: ${error.message}`);
+      throw error instanceof ActionError ? error : new ActionError(500, `Could not start the reviewer of ${key}: ${messageOf(error)}`);
     }
   }
 

@@ -1,6 +1,7 @@
 import { mapLimit } from './exec.js';
 import { fetchPrFull, searchPrLists } from './github.js';
 import { DEFAULT_SETTINGS } from './settings.js';
+import { messageOf } from './errors.js';
 
 /**
  * How often to ask GitHub, when the PR page is open. PRs with checks still
@@ -78,7 +79,7 @@ export function createPrSync({
       names.forEach((name) => { lists[name] = found[name]; });
       errors.delete('search');
     } catch (error) {
-      errors.set('search', error.message);
+      errors.set('search', messageOf(error));
     } finally {
       names.forEach((name) => { listFetchedAt[name] = now(); });
     }
@@ -91,7 +92,7 @@ export function createPrSync({
       entries.set(key, { item, pr, error: null, fetchedAt: now() });
     } catch (error) {
       // Keep the last good details; just note the failure and retry sooner.
-      entries.set(key, { item, pr: previous?.pr ?? null, error: error.message, fetchedAt: now() });
+      entries.set(key, { item, pr: previous?.pr ?? null, error: messageOf(error), fetchedAt: now() });
     }
   }
 

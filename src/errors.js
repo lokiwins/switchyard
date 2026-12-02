@@ -5,3 +5,9 @@ export class ActionError extends Error {
     this.status = status;
   }
 }
+
+/** What went wrong, in words: an Error's message, or whatever else was thrown, as text. */
+export const messageOf = (error) => (error instanceof Error ? error.message : String(error));
+
+/** A system error's code ('ENOENT', 'EACCES'…), or undefined for anything else thrown. */
+export const codeOf = (error) => (error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined);
