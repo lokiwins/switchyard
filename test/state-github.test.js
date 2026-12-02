@@ -30,13 +30,15 @@ const claude = {
 const openPr = { number: 5, state: 'OPEN', headRefName: 'feat', title: 'Feat', url: 'https://github.com/acme/web/pull/5', updatedAt: '2026-11-01T00:00:00Z' };
 
 function setup({ synced = true, now = Date.now } = {}) {
-  const calls = { branchPrs: [], details: [] };
+  const calls = { branchPrs: [], details: [], statuses: 0 };
   const tracker = createStatusTracker();
   const service = createStateService({
     config: { roots: [root] },
     agents: claude,
     cache: createSwrCache({ now }),
-    statusTracker: tracker,
+    now,
+    // The real tracker, counting how often git status is asked for.
+    statusTracker: { ...tracker, statuses: (worktrees) => { calls.statuses += 1; return tracker.statuses(worktrees); } },
     github: {
       fetchBranchPrs: async (requests) => { calls.branchPrs.push(requests); return { byRepo: { 'acme/web': [openPr] }, errors: [] }; },
       fetchPrDetails: async (refs) => { calls.details.push(refs); return [{ checks: { state: 'pending' }, mergeStateStatus: 'BLOCKED' }]; },
@@ -97,4 +99,26 @@ test('once a new worktree shows up, its branch is looked up right away instead o
   await waitFor(() => calls.branchPrs.length >= 3);
   close();
   assert.deepEqual(calls.branchPrs.at(-1), [{ repo: 'acme/web', branches: ['feat', 'fix'] }]);
+});
+
+test("with only Tasks or Agents open, the PR links they borrow are kept fresh without git status in every worktree", async () => {
+  let time = 1_000_000;
+  const { service, calls, close } = setup({ now: () => time });
+  await service.getState();
+  const before = { branchPrs: calls.branchPrs.length, statuses: calls.statuses };
+
+  // Five minutes on, with only the sessions view asked for (the Tasks or Agents page polling).
+  time += 5 * 60_000 + 1;
+  await service.getSessions();
+  await waitFor(() => calls.branchPrs.length > before.branchPrs);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(calls.branchPrs.length, before.branchPrs + 1, "the branches' PRs are looked up again");
+  assert.equal(calls.statuses, before.statuses, 'no git status');
+
+  // And not again until it's five minutes stale once more.
+  time += 60_000;
+  await service.getSessions();
+  await new Promise((r) => setTimeout(r, 50));
+  close();
+  assert.equal(calls.branchPrs.length, before.branchPrs + 1);
 });
