@@ -104,10 +104,8 @@ export function createLeadNotes({
   /** One look after a burst of changes settles, never two at once. */
   function schedule() {
     if (queued) return queued;
-    queued = new Promise((resolve) => {
-      const timer = setTimeout(resolve, debounceMs);
-      timer.unref?.();
-    }).then(() => {
+    // Not unref'd: it's a second at most, and a look waited on must run.
+    queued = new Promise((resolve) => { setTimeout(resolve, debounceMs); }).then(() => {
       queued = null;
       last = last.then(run).catch(onError);
       return last;
