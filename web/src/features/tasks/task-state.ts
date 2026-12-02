@@ -131,16 +131,26 @@ const byState = (a: Sortable, b: Sortable) => STATE_ORDER.indexOf(a.state) - STA
 const byNewest = (a: Sortable, b: Sortable) => (b.createdAt ?? 0) - (a.createdAt ?? 0);
 const byClosed = (a: Sortable, b: Sortable) => (b.closedAt ?? 0) - (a.closedAt ?? 0);
 
+/** A lead's open workers' sessions that wait on you (a permission prompt, a question, a plan), in the workers' order. */
+export function workersAsking(subtasks: ShownTask[]): { worker: ShownTask; session: LiveSession }[] {
+  return subtasks.flatMap((worker) => (worker.closedAs ? [] : (worker.work ?? [])
+    .flatMap((w) => w.live ?? [])
+    .filter((session) => session.needsYou)
+    .map((session) => ({ worker, session }))));
+}
+
 /** The page's groups, in order, each with its tasks (carrying `state` and any `start`); groups with no tasks are left out. */
 export function groupTasks(tasks: TaskIn[], now = Date.now(), starts: TaskStart[] = []): TaskGroup[] {
   const withState = tasks.map((task) => ({ ...task, state: taskState(task, starts), start: startOf(task, starts) }) as ShownTask);
   // Subtasks go under their parent (newest last, as they were added); one whose parent isn't listed stands on its own.
   const listed = new Set(withState.map((task) => task.id));
   const nested = (task: ShownTask) => Boolean(task.parentId) && listed.has(task.parentId ?? '');
-  const topLevel = withState.filter((task) => !nested(task)).map((task) => ({
-    ...task,
-    subtasks: withState.filter((sub) => sub.parentId === task.id).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0)),
-  }));
+  const topLevel = withState.filter((task) => !nested(task)).map((task) => {
+    const subtasks = withState.filter((sub) => sub.parentId === task.id).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
+    // A worker's prompt is a lead's too: the lead's row shows it (see WorkerAsks.tsx), and sorts first.
+    const open = !task.closedAs && !task.closing;
+    return { ...task, subtasks, state: open && workersAsking(subtasks).length > 0 ? 'needs-you' : task.state };
+  });
   return GROUPS.map((group) => {
     const members = topLevel.filter((task) => groupOf(task, now) === group.key);
     const order = group.key === 'done' ? byClosed : (a: Sortable, b: Sortable) => byDue(a, b) || byState(a, b) || byNewest(a, b);

@@ -10,6 +10,7 @@ import { StartMenu } from './StartMenu';
 import { TaskMenu } from './TaskMenu';
 import type { ShownTask } from './types';
 import { WorkLine } from './WorkLine';
+import { WorkerAsks } from './WorkerAsks';
 import { Pill } from '../../components/Pill';
 import { Dot } from '../../components/Dot';
 import { CopyButton } from '../../components/CopyButton';
@@ -174,6 +175,7 @@ function Row({ task, parent = null, context }: RowProps) {
       <span data-due className={cx('text-xs whitespace-nowrap tabular-nums', (due?.tone && DUE_TONES[due.tone]) || 'text-gray-500', DUE_PLACE)}>{due?.text ?? ''}</span>
       <RowActions task={task} parent={parent} context={context} />
       {task.leadConfig && !task.closedAs && <LeadConfigLine path={task.leadConfig} />}
+      {subtasks.length > 0 && <WorkerAsks subtasks={subtasks} approvals={context.approvals} />}
       {task.work.length > 0 && (
         <div className="grid gap-1 [grid-column:2/-1] max-tablet:[grid-column:1/-1]" aria-label="Work on this task">
           {task.work.map((work) => (
