@@ -514,17 +514,21 @@ export function createActionService({
   }
 
   /** The command for a new tab in a worktree: a shell, or a new session of the agent `launch` names. */
-  async function worktreeCommand(path, body) {
-    const cd = `cd ${shellQuote(path)}`;
+  /** The command that starts a new session of agent `launch` (run in its folder), or null for a plain shell. */
+  async function launchCommandFor(body) {
     const launch = body.launch ?? 'shell';
-    if (launch === 'shell') return cd;
+    if (launch === 'shell') return null;
     if (typeof launch !== 'string') throw new ActionError(400, 'Expected launch to be "shell" or an agent id');
     const agent = agents.get(launch);
     const settings = agent.takesLaunchOptions ? await defaultSettings() : null;
-    return `${cd} && ${agent.launchCommand(undefined, settings ? { settings } : undefined)}`;
+    return agent.launchCommand(undefined, settings ? { settings } : undefined);
   }
 
-  /** Open a new tab in a worktree's folder, optionally starting or resuming an agent session there. */
+  /**
+   * Open a worktree's folder, optionally starting or resuming an agent session there. With tmux, in a window of the
+   * switchyard session, as Resume is, so Jump, Reply and the live terminal reach a session started there; without,
+   * in a new terminal tab.
+   */
   async function openWorktree(body) {
     const state = await stateService.getState();
     const path = findWorktreePath(state, body?.path);
@@ -534,10 +538,20 @@ export function createActionService({
       await limit.check();
       return { opened: true, ...await resume({ ...session, cwd: path }) };
     }
-    const command = await worktreeCommand(path, body);
+    const command = await launchCommandFor(body);
     // A plain shell isn't an agent; a new session is.
-    if ((body.launch ?? 'shell') !== 'shell') await limit.check();
-    await terminal.open(command);
+    if (command !== null) await limit.check();
+    if (useTmux) {
+      const name = await freeWindowName(tmux, path);
+      if (command === null) {
+        await tmux.newWindow({ session: TASK_SESSION, name, cwd: path });
+        return { opened: true, host: 'tmux', window: `${TASK_SESSION}:${name}` };
+      }
+      const { place } = await runInWindow(tmux, { name, cwd: path, command });
+      return { opened: true, host: 'tmux', window: place };
+    }
+    const cd = `cd ${shellQuote(path)}`;
+    await terminal.open(command === null ? cd : `${cd} && ${command}`);
     return { opened: true };
   }
 
