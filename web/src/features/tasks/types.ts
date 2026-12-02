@@ -17,12 +17,20 @@ export interface CheckResult {
   trigger?: string | null;
 }
 
+/** A task worktree's review (see src/review.js): how it's going or went, from the instructions every review follows. */
 export interface Review {
-  state: 'reviewing' | 'needs you' | 'passed' | 'changes' | 'no verdict';
+  state: 'reviewing' | 'needs you' | 'approve' | 'changes' | 'clarify' | 'no verdict';
   sessionId: string;
   startedAt: number;
+  /** The reviewer's last reply: its report, once it's done. */
   summary?: string | null;
   session?: LiveSession | null;
+  /** The work has commits the review didn't see. */
+  outdated?: boolean;
+  /** A re-review: the commit the review before it looked at; it covers the commits since. */
+  since?: string | null;
+  /** The work's history was rewritten since the review before, so this one covers all of it. */
+  rewritten?: boolean;
 }
 
 /** A worktree working on a task, with its checks and the checks its repo has (added by the page). */

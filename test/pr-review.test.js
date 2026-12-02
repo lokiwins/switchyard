@@ -105,10 +105,11 @@ test('a PR\'s reviewer reads its checkout and its instructions without asking, a
 
 test('prFacts: what the instructions are filled with, from gh\'s answer', () => {
   assert.deepEqual(prFacts({ repo: 'acme/shop', number: 7 }, PR), {
-    repo: 'acme/shop', number: 7, title: 'Round totals half up', url: 'https://github.com/acme/shop/pull/7', author: 'sam',
-    base: 'main', head: 'fix-totals', body: 'Totals were off by a cent.', files: ['totals.js'],
+    what: 'Pull request acme/shop#7 by sam, https://github.com/acme/shop/pull/7', title: 'Round totals half up',
+    description: 'Totals were off by a cent.', base: 'origin/main', head: 'fix-totals', files: ['totals.js'],
+    pr: { repo: 'acme/shop', number: 7, url: 'https://github.com/acme/shop/pull/7', author: 'sam', base: 'main' },
   });
-  assert.equal(prFacts({ repo: 'a/b', number: 1 }, { ...PR, author: null, body: null, files: undefined }).author, 'unknown');
+  assert.equal(prFacts({ repo: 'a/b', number: 1 }, { ...PR, author: null, body: null, files: undefined }).pr.author, 'unknown');
 });
 
 test('Review checks the PR out in its own worktree at its head, and starts a read-only reviewer there', async () => {
