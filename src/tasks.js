@@ -70,7 +70,7 @@ export function worktreePathFor(repo, branch) {
 export function createTaskService({
   stateService, tmux, agents, starts = { track: (/** @type {{ path: string, place: string, pane: string, command?: string }} */ _start) => {} }, git = runGit, exists = existsSync, limit = { check: async () => {} },
   // The settings file a session with none of its own starts with: switchyard's session event hooks (see session-events.js).
-  defaultSettings = async () => null,
+  defaultSettings = async () => /** @type {string | null} */ (null),
 }) {
   const gitIn = (dir, args, options) => git(['-C', dir, ...args], options);
 

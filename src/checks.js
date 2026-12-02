@@ -31,7 +31,8 @@ export function runShellCommand({ command, cwd, timeoutMs, onOutput }) {
   return new Promise((resolve) => {
     const child = spawn('/bin/sh', ['-c', command], { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let timedOut = false;
-    const signal = (name) => { try { process.kill(-child.pid, name); } catch { /* already gone */ } };
+    // No pid when the shell couldn't be started at all; then there's nothing to stop.
+    const signal = (name) => { if (child.pid === undefined) return; try { process.kill(-child.pid, name); } catch { /* already gone */ } };
     const timer = setTimeout(() => {
       timedOut = true;
       signal('SIGTERM');
@@ -62,8 +63,10 @@ export function createChecks({
   file = createJsonFile(defaultStoreDir(), FILE), settings, getState, runCommand = runShellCommand, git = runGit, now = Date.now, onChange = () => {},
   changeMark = (/** @type {string} */ _path) => /** @type {number|null} */ (null),
 }) {
-  // { [worktree path]: { [check name]: result } }
-  let results = null;
+  // { [worktree path]: { [check name]: result } }, once read from the file (see load).
+  /** @type {Record<string, Record<string, any>>} */
+  let results = {};
+  let loaded = false;
   let saving = Promise.resolve();
   // Triggers that came while a worktree's checks were running: { [path]: Set of triggers }, run when they're done.
   const waiting = new Map();
@@ -75,12 +78,13 @@ export function createChecks({
    * finished; one saved before checks had names is the check called "check".
    */
   async function load() {
-    if (results) return results;
+    if (loaded) return results;
     const saved = (await file.read()).checks ?? {};
     const interrupted = (result) => (isBusy(result) ? { ...result, state: 'interrupted', detail: 'switchyard restarted while it ran' } : result);
     results = Object.fromEntries(Object.entries(saved).map(([path, byName]) => [path, typeof byName.state === 'string'
       ? { check: interrupted(byName) }
       : Object.fromEntries(Object.entries(byName).map(([name, result]) => [name, interrupted(result)]))]));
+    loaded = true;
     return results;
   }
 

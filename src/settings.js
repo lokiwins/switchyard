@@ -148,6 +148,7 @@ function checkOptions(value, where) {
   if (unknown.length > 0) fail('checks.commands', `gives ${where} ${unknown.join(', ')}; a check takes ${CHECK_OPTIONS.join(', ')}`);
   const run = value.run ?? 'manual';
   if (!CHECK_RUNS.includes(run)) fail('checks.commands', `gives ${where} run: ${JSON.stringify(run)}; use ${CHECK_RUNS.join(', ')}`);
+  /** @type {number | null} */
   let timeoutMs = null;
   if (value.timeout !== undefined) {
     if (typeof value.timeout !== 'number' || !(value.timeout > 0) || value.timeout > MAX_CHECK_MINUTES) {

@@ -67,9 +67,10 @@ export function createStatusTracker({
   let eventCount = 0;
   // Told when a repo's refs or a worktree's HEAD change: a commit, a checkout (see onRefsChanged).
   const refListeners = [];
+  /** @type {{ repos: { mainPath: string, worktrees: { path: string }[] }[], worktrees: string[], gitDirs: Map<string, string>, roots: string[] }} */
   let layout = { repos: [], worktrees: [], gitDirs: new Map(), roots: [] };
 
-  const markChanged = (paths, refsOf = null) => {
+  const markChanged = (paths, refsOf = /** @type {string | null | undefined} */ (null)) => {
     eventCount += 1;
     paths.forEach((path) => changedAt.set(path, eventCount));
     if (refsOf) refsChangedAt.set(refsOf, eventCount);
@@ -94,7 +95,7 @@ export function createStatusTracker({
     // A file in a checkout belongs to the deepest worktree containing it.
     const owner = layout.worktrees
       .filter((path) => isInside(absPath, path))
-      .reduce((best, path) => (!best || path.length > best.length ? path : best), null);
+      .reduce((best, path) => (!best || path.length > best.length ? path : best), /** @type {string | null} */ (null));
     return owner ? [owner] : [];
   }
 

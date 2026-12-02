@@ -114,17 +114,20 @@ export function createLiveTerminals({
     const first = await server.paneSize(pane);
     const token = newToken();
     // Output that arrives while the screen is being captured, sent after it.
+    /** @type {Buffer[] | null} */
     let held = [];
     // The size the page draws at, and the latest one tmux reported.
+    /** @type {{ cols: number, rows: number } | null} */
     let shown = null;
     let latest = { cols: first.cols, rows: first.rows };
     const differs = () => shown && (latest.cols !== shown.cols || latest.rows !== shown.rows);
+    /** @type {Awaited<ReturnType<typeof attachControlClient>> | null} */
     let client = null;
     // tmux drops a paused pane's output, so catching up means redrawing from a copy.
     const flow = createFlow({
-      pause: () => client.command(`refresh-client -A '${pane}:pause'`),
+      pause: () => client?.command(`refresh-client -A '${pane}:pause'`),
       resume: () => {
-        client.command(`refresh-client -A '${pane}:continue'`);
+        client?.command(`refresh-client -A '${pane}:continue'`);
         scheduleRedraw({ always: true });
       },
     });
@@ -152,6 +155,7 @@ export function createLiveTerminals({
     // catching up, and for a size report only if the size still differs. The
     // size measured for a redraw is the latest, so a stale report can't loop.
     let redrawing = false;
+    /** @type {{ always: boolean } | null} */
     let queued = null;
     const scheduleRedraw = ({ always = false } = {}) => {
       if (redrawing) {
@@ -232,7 +236,7 @@ export function createLiveTerminals({
      */
     async function keepCurrentWindowSize(name) {
       const size = await server.currentWindowSize(name).catch(() => null);
-      if (size && inRange(size.cols, COLS) && inRange(size.rows, ROWS)) client.command(`refresh-client -C ${size.cols}x${size.rows}`);
+      if (size && inRange(size.cols, COLS) && inRange(size.rows, ROWS)) client?.command(`refresh-client -C ${size.cols}x${size.rows}`);
     }
 
     /**
@@ -244,7 +248,7 @@ export function createLiveTerminals({
     async function startingSize(wanted) {
       if (wanted) startNewWindowsAt(client, session, wanted);
       if (!wanted || (wanted.cols === first.cols && wanted.rows === first.rows)) return first;
-      client.command(`refresh-client -C ${first.window}:${wanted.cols}x${wanted.rows}`);
+      client?.command(`refresh-client -C ${first.window}:${wanted.cols}x${wanted.rows}`);
       // tmux reports size changes only now and then, so ask it directly until the window has it.
       const deadline = Date.now() + resizeWaitMs;
       for (;;) {

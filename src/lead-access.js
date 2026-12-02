@@ -45,6 +45,7 @@ const asJson = (value) => `${JSON.stringify(value, null, 2)}\n`;
  *   folder (see json-store.js); `withHooks` adds the session event hooks (see session-events.js).
  */
 export function createLeadAccess({ dir, port, withHooks = (settings) => settings }) {
+  /** @type {Promise<string> | null} */
   let secretLoad = null;
 
   /** The signing secret: read from its file, or made and saved the first time (when there's no file). */

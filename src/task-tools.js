@@ -49,6 +49,7 @@ export function createTaskTools({
   github = { connection: async () => ({ connected: false }) },
 } = {}) {
   // The last task list, for one workspace, so the page's polling doesn't spend ClickUp's rate limit.
+  /** @type {{ workspaceId: string, fetchedAt: number, result: Record<string, any> } | null} */
   let cache = null;
   // Bumped on every save, so a fetch begun under an older connection isn't cached for the new one.
   let generation = 0;
@@ -56,6 +57,7 @@ export function createTaskTools({
   let saving = Promise.resolve();
 
   // The fetch under way, which every ask until it lands shares.
+  /** @type {{ generation: number, workspaceId: string, promise: Promise<any> } | null} */
   let fetching = null;
 
   /**
@@ -66,6 +68,8 @@ export function createTaskTools({
     const startedAt = generation;
     if (fetching?.generation === startedAt && fetching.workspaceId === clickup.workspaceId) return fetching.promise;
     const workspace = clickup.workspaces.find((w) => w.id === clickup.workspaceId) ?? null;
+    // The clean-up is chained on, not in a `finally` inside: a failure before the first await would run that
+    // `finally` before `promise` was assigned, and reading it then throws a ReferenceError that hides the failure.
     const promise = (async () => {
       try {
         const tasks = await clickupFor(clickup.token).assignedTasks(clickup.workspaceId, clickup.user.id);
@@ -75,10 +79,10 @@ export function createTaskTools({
       } catch (error) {
         if (!(error instanceof ActionError)) throw error;
         return { connected: true, workspace, tasks: [], error: error.message };
-      } finally {
-        if (fetching?.promise === promise) fetching = null;
       }
-    })();
+    })().finally(() => {
+      if (fetching?.promise === promise) fetching = null;
+    });
     fetching = { generation: startedAt, workspaceId: clickup.workspaceId, promise };
     return promise;
   }

@@ -71,7 +71,7 @@ const isView = (session) => session.startsWith(VIEW_PREFIX);
  * server's (null for the default one). A pane in a view is listed again under the view's name, which is left out:
  * the session it belongs to is its home.
  */
-export function parsePanes(text, socket = null) {
+export function parsePanes(text, socket = /** @type {string | null} */ (null)) {
   return new Map(text.split('\n').flatMap((line) => {
     const [tty, session, window, windowName, pane] = line.split('\t');
     return tty && session && window && pane && !isView(session) ? [[tty, { session, window, windowName: windowName ?? '', pane, socket }]] : [];
@@ -104,7 +104,7 @@ function parseNewWindow(text) {
 /** Whether tmux failed because it isn't installed or no server is running: nothing to list, not a fault. */
 const tmuxAbsent = (error) => error.code === 'ENOENT' || /ENOENT|no server running|error connecting to/.test(error.message);
 
-export function createTmux({ exec = run, locate = () => findOnPath('tmux'), socket = null } = {}) {
+export function createTmux({ exec = run, locate = () => findOnPath('tmux'), socket = /** @type {string | null} */ (null) } = {}) {
   // The server every command goes to: this client's socket, or tmux's default.
   const on = (args) => (socket ? ['-S', socket, ...args] : args);
   // As typed into a shell, for a terminal tab's command.

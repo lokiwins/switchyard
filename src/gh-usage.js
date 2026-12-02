@@ -14,6 +14,7 @@ const VALUE_FLAGS = new Set(['--method', '-X', '-f', '-F', '--field', '--raw-fie
 
 function apiEndpoint(args) {
   let method = 'GET';
+  /** @type {string | null} */
   let path = null;
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === '--method' || args[i] === '-X') method = args[i + 1] ?? method;

@@ -95,9 +95,9 @@ export async function readPlan(plansDir, file) {
  * read each time so a saved change applies at once.
  */
 export function createClaudeProvider({
-  claudeDir, listTmuxPanes, readScreen = null, settings = () => DEFAULT_RUN, home = homedir(),
+  claudeDir, listTmuxPanes, readScreen = /** @type {((host: object) => Promise<string> | null) | null} */ (null), settings = () => DEFAULT_RUN, home = homedir(),
   // How each session's last turn went, as its hooks told switchyard (see session-events.js): read over the transcript's guess.
-  sessionEvents = { get: (/** @type {string} */ _sessionId) => null },
+  sessionEvents = { get: (/** @type {string} */ _sessionId) => /** @type {{ turn?: string, error?: string | null } | null} */ (null) },
 }) {
   /** The program (with ~/ expanded) and options, as typed before anything else. Settings only allow plain words here. */
   function run() {

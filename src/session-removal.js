@@ -70,6 +70,7 @@ export function createSessionRemoval({
   keepForMs = () => DEFAULT_KEEP_MS,
 }) {
   const projectsDir = join(claudeDir, 'projects');
+  /** @type {Promise<Map<string, number>> | null} */
   let loaded = null;
   // Changes run one at a time, each on what the one before it left.
   let queue = Promise.resolve();
@@ -105,7 +106,7 @@ export function createSessionRemoval({
       const found = ids.filter((id) => ended.has(id));
       if (found.length === 0) throw new ActionError(404, 'Only ended sessions can be deleted, and that one isn\'t listed as ended');
       const next = new Map(await hidden());
-      found.forEach((id) => next.set(id, ended.get(id).endedAt));
+      for (const id of found) next.set(id, /** @type {{ endedAt: number }} */ (ended.get(id)).endedAt);
       await save(next);
       onChange();
       return { hidden: found };

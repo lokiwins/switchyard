@@ -119,7 +119,7 @@ export function backAtPrompt(screen, command = DEFAULT_COMMAND) {
   if (!typed || typed.last === lines.length - 1) return false;
   const line = lines[typed.first];
   const promptEnd = line.slice(0, line.search(pattern)).trim().at(-1);
-  return Boolean(promptEnd) && lines.at(-1).trim().endsWith(promptEnd);
+  return typeof promptEnd === 'string' && (lines.at(-1) ?? '').trim().endsWith(promptEnd);
 }
 
 const sameTrust = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -129,6 +129,7 @@ const sameTrust = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  */
 export function createTaskStarts({ tmux, onChange, now = Date.now, timers = globalThis }) {
   const tracked = new Map();
+  /** @type {ReturnType<typeof setInterval> | null} */
   let timer = null;
 
   const watching = () => [...tracked.values()].some((t) => t.state !== 'exited');

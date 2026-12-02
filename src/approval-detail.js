@@ -45,7 +45,7 @@ export function applyEdits(text, edits) {
 const editsOf = (toolName, input) => (toolName === 'MultiEdit' ? (Array.isArray(input.edits) ? input.edits : []) : [input]);
 const isMarkdown = (path) => MARKDOWN_EXTENSIONS.has(extname(path).toLowerCase());
 
-function diffDetail(path, before, after, { isNewFile = false, note = null } = {}) {
+function diffDetail(path, before, after, { isNewFile = false, note = /** @type {string | null} */ (null) } = {}) {
   return {
     kind: 'diff',
     path,

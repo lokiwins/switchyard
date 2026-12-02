@@ -107,7 +107,8 @@ async function main() {
   mkdirSync(storeDir, { recursive: true, mode: 0o700 });
   const tmux = createTmux({ socket: ownSocket(storeDir) });
   // The board reuses the PR sync's details for your PRs; the sync is created just below.
-  let prService = null;
+  /** @type {ReturnType<typeof createPrService>} Made below: the callbacks that use it run once it is. */
+  let prService;
   // Ended sessions deleted from the Agents page; it reads the sessions view, made just below.
   const sessionRemoval = createSessionRemoval({
     claudeDir: config.claudeDir,
@@ -129,7 +130,8 @@ async function main() {
   });
   sessionEvents.load().catch((error) => log.warn('reading session events', error));
   // Made below; a session changing tells open PR pages when it may be a review agent's (see pr-review.js).
-  let prReviews = null;
+  /** @type {ReturnType<typeof createPrReviews>} Made below: the callbacks that use it run once it is. */
+  let prReviews;
   const reviewsMayHaveMoved = () => {
     if (prReviews?.any()) prService.reviewsChanged();
   };
@@ -319,6 +321,7 @@ async function main() {
   statusTracker.onRefsChanged((mainPath) => {
     if (checks.watchedRepos().length > 0) checkTriggers.refsChanged(mainPath);
   });
+  /** @type {(() => void) | null} */
   let stopFollowing = null;
   const followForChecks = () => {
     const wanted = checks.watchedRepos().length > 0;
