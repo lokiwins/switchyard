@@ -15,7 +15,8 @@ const STATE_TTL_MS = 3_000;
 const SESSIONS_TTL_MS = 2_000;
 const LOCAL_TTL_MS = 3_000;
 // The sessions view shows PR links from the last full scan; rescan in the background when it gets this old.
-const FULL_SCAN_STALE_MS = 5 * 60_000;
+// How old the GitHub data the sessions view borrows (PR links, checks) may get before it's fetched again.
+const GITHUB_STALE_MS = 5 * 60_000;
 // The repos under the roots are found again when a root folder changes (a clone, a new worktree beside
 // the others); this is the safety net. A root that can't be watched is looked through every minute.
 const REPOS_TTL_MS = 10 * 60_000;
@@ -113,7 +114,7 @@ function latestOf(...timestamps) {
  *   details for your open PRs are reused here instead of being fetched a second time.
  * @param {(dir: string, listener: () => void) => import('node:fs').FSWatcher} [deps.watchRoot] Watches a root folder
  *   (fs.watch, not recursive), so a repo added or removed there is found without a periodic look.
- * @param {() => number} [deps.now] The clock, for how recently a root folder changed.
+ * @param {() => number} [deps.now] The clock, for how recently a root folder changed and when a view was made.
  * @param {() => Promise<Map<string, number>>} [deps.hiddenSessions] Ended sessions deleted from the lists, with when each ended.
  */
 export function createStateService({
@@ -360,15 +361,15 @@ export function createStateService({
     const branchRefs = await statusTracker.branchRefs(discovered.repos);
 
     const worktreePaths = discovered.repos.flatMap((r) => r.worktrees.map((w) => w.path));
-    const now = Date.now();
+    const startedAt = Date.now();
     // Each with its alerts (see stuck.js): when it would count as stuck, and whether its context is too full.
     const liveSessions = (await agents.liveSessions())
-      .map((s) => ({ ...s, parked: isParked(s, now, settings.agents.parkedAfterMs), ...sessionAlerts(s, settings.agents) }));
+      .map((s) => ({ ...s, parked: isParked(s, startedAt, settings.agents.parkedAfterMs), ...sessionAlerts(s, settings.agents) }));
     const { byWorktree, unmatched } = groupSessions(liveSessions, worktreePaths);
     // Sessions you deleted from the lists stay off them; their transcripts are still there to resume.
     const hidden = await hiddenSessions();
     const ended = (await agents.endedSessions({
-      since: now - settings.agents.endedHistoryMs,
+      since: startedAt - settings.agents.endedHistoryMs,
       liveSessionIds: new Set(liveSessions.map((s) => s.sessionId)),
     })).filter((s) => !isHidden(s, hidden));
 
@@ -389,14 +390,14 @@ export function createStateService({
 
     const matchedPrUrls = new Set(repos.flatMap((r) => r.worktrees.map((w) => w.pr?.url).filter(Boolean)));
     return {
-      generatedAt: Date.now(),
+      generatedAt: now(),
       roots: config.roots,
       repos,
       liveSessions,
       unmatchedSessions: unmatched,
       endedSessions: locateEnded(ended, repos).map((s) => ({
         ...s,
-        needsAttention: s.endState === 'interrupted' && now - s.endedAt <= settings.agents.interruptedAttentionMs,
+        needsAttention: s.endState === 'interrupted' && startedAt - s.endedAt <= settings.agents.interruptedAttentionMs,
       })),
       endedHistoryDays: Math.round((settings.agents.endedHistoryMs / DAY_MS) * 10) / 10,
       prsWithoutWorktree: myOpenPrs.filter((pr) => !matchedPrUrls.has(pr.url)),
@@ -406,11 +407,21 @@ export function createStateService({
 
   const getState = ({ force = false } = {}) => cache.get('state', STATE_TTL_MS, () => build({ force }), { force });
 
-  /** Keep the cached PR links the sessions view borrows from going stale, without a full scan on every poll. */
-  function refreshFullScanIfOld() {
-    // The server's startup scan provides the first one; this only keeps it from going stale.
+  // When the GitHub data was last fetched for the sessions view, if it was (a full scan fetches it too).
+  let githubRefreshedAt = 0;
+
+  /**
+   * Keep the GitHub data the sessions view borrows (each worktree's PR and checks) from going stale, while only
+   * the Tasks or Agents page is open. Only GitHub is asked: git status, which a full scan runs in every worktree,
+   * is no part of that view, and running it everywhere at once every few minutes was a burst of work for nothing.
+   */
+  function refreshGithubIfOld() {
+    // The server's startup scan fetches it first; this only keeps it from going stale.
     const lastFull = cache.peek('state')?.generatedAt;
-    if (lastFull && Date.now() - lastFull > FULL_SCAN_STALE_MS) getState().catch((error) => log.warn('rescanning your worktrees', error));
+    if (!lastFull) return;
+    if (now() - Math.max(lastFull, githubRefreshedAt) <= GITHUB_STALE_MS) return;
+    githubRefreshedAt = now();
+    build({ git: false }).catch((error) => log.warn("refreshing the PR links the Tasks and Agents pages show", error));
   }
 
   return {
@@ -420,7 +431,7 @@ export function createStateService({
     getLocal: ({ force = false } = {}) => cache.get('local', LOCAL_TTL_MS, () => build({ force, github: false }), { force }),
     /** Sessions and where they run, without git status or GitHub calls: the Agents page, badges and actions. */
     getSessions: ({ force = false } = {}) => {
-      refreshFullScanIfOld();
+      refreshGithubIfOld();
       return cache.get('sessions', SESSIONS_TTL_MS, () => build({ force, github: false, git: false }), { force });
     },
     /** Find the repos and their worktrees again now, say after New task added one. */
