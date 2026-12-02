@@ -29,6 +29,7 @@ import { createHubStarter } from './hub-start.js';
 import { deleteHubTask } from './hub-actions.js';
 import { createLeadAccess } from './lead-access.js';
 import { createLeadTools } from './lead-tools.js';
+import { createLeadNotes } from './lead-notes.js';
 import { createMcpEndpoint } from './mcp-endpoint.js';
 import { createWorkerLaunch } from './worker-launch.js';
 import { createAgentLimit } from './agent-limit.js';
@@ -258,6 +259,10 @@ async function main() {
     startChecks: (body) => checks.start(body),
   });
   const mcpEndpoint = createMcpEndpoint({ leadFrom: leadAccess.leadFrom, toolsFor: leadTools.forLead });
+  // A Claude lead is told in its session when a worker needs the user, finishes its turn or stops (see lead-notes.js).
+  const leadNotes = createLeadNotes({
+    taskHub, leadTools, replyToSession: (body) => actions.replyToSession(body), watchChanges: (listener) => agentFeed.watch(listener),
+  });
   const taskSources = createTaskSources({
     claudeDir: config.claudeDir, getState: stateService.getSessions, isLongLivedBranch: (branch) => config.settings.git.isLongLivedBranch(branch),
   });
@@ -357,6 +362,7 @@ async function main() {
     stateService.getState().catch(logError('the first scan of your worktrees'));
     prService.getPrs().catch(logError('the first load of your PRs'));
     prService.start();
+    leadNotes.start();
     // After the first scan has found the worktrees, so a task's work is known before it's put away.
     setTimeout(sweepDoneTasks, 60_000).unref();
     setTimeout(sweepPrReviews, 60_000).unref();

@@ -113,6 +113,8 @@ test('Start as lead: Claude gets switchyard\'s MCP config for this task, and is 
   assert.match(body.prompt, /merge_worker/);
   assert.match(body.prompt, /run_checks/);
   assert.match(body.prompt, /list_workers/);
+  // Told it will hear of its workers in its session, so it needn't keep asking.
+  assert.match(body.prompt, /a note in your session/);
   // Without lead, as before: no config.
   await starter.start({ id: 'sy-k3x9q2', repo: '/code/shop' });
   assert.deepEqual(calls[1][1], {});

@@ -23,7 +23,8 @@ export function branchForHubTask(task) {
 // What a lead is told besides its task; the tools' own descriptions say the rest.
 const LEAD_NOTE = 'You lead this task: you can hand parts of it to worker agents with switchyard\'s start_worker tool '
   + '(each gets a subtask of this task, with its own worktree and branch off yours) and check on them with list_workers. '
-  + 'To learn when they finish, call wait_for_workers (it answers when one changes state) rather than list_workers over and over. '
+  + 'When a worker needs the user, finishes its turn or stops, switchyard tells you in a note in your session (from switchyard, not the user), '
+  + 'so you can end your turn while they work; to wait for them now instead, call wait_for_workers rather than list_workers over and over. '
   + 'When one is done, run its checks with run_checks, then merge its branch into yours with merge_worker.';
 
 /** What Claude is told: the title, the notes on one line, then the ticket links to read; and, for a lead, that it leads. */

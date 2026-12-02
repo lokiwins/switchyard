@@ -338,7 +338,26 @@ export function createLeadTools({
     return { id: worker.id, repo: repo.name, path: worktree.path, started: started.checks.map(({ name: check, state }) => ({ name: check, state })) };
   }
 
+  /**
+   * For telling a lead's session about its workers (see lead-notes.js): its own session (null when none runs, as for a
+   * lead run from outside), its workers, when the next may count as stuck, and what it was last told of each.
+   */
+  async function peek(leadId) {
+    const tasks = await taskHub.list();
+    const lead = checkLead(tasks, leadId);
+    const [session = null] = liveSessionsOf(workerWorktrees(lead, await getRepos()));
+    const { workers, nextStuckAt: stuckAt } = await readWorkers(leadId);
+    const told = new Map([...(seenBy.get(leadId) ?? new Map())].map(([id, seen]) => [id, seen.state]));
+    return { session, workers, nextStuckAt: stuckAt, told };
+  }
+
   return {
+    peek,
+    /** Note what a lead was told of these workers, so a wait doesn't answer with it again. */
+    told: (leadId, workers) => { remember(leadId, workers); },
+    /** Whether the lead is in wait_for_workers now: the wait will tell it. */
+    waiting: (leadId) => openWaits.has(leadId),
+
     /** The tools, acting for the lead of task `leadId`. */
     forLead: (leadId) => ({
       startWorker: (args) => oneAtATime(leadId, () => startWorker(leadId, args)),
