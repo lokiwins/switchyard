@@ -40,7 +40,7 @@ const PR = {
   author: { login: 'sam' }, baseRefName: 'main', headRefName: 'fix-totals', state: 'OPEN', files: [{ path: 'totals.js' }],
 };
 
-function setup({ pr = PR, others = {}, live = () => [], summaries = {}, instructions = 'Review {{pr.repo}}#{{pr.number}}: {{pr.title}}\n{{pr.files}}', states = {}, broken = {}, listed = { repo: true } } = {}) {
+function setup({ pr = PR, others = {}, live = () => [], summaries = {}, instructions = 'Review {{pr.repo}}#{{pr.number}}: {{pr.title}}\n{{pr.files}}', states = {}, broken = {}, listed = { repo: true }, workers } = {}) {
   const w = world();
   const typed = [];
   const ended = [];
@@ -88,9 +88,21 @@ function setup({ pr = PR, others = {}, live = () => [], summaries = {}, instruct
     newSessionId: () => ids.shift(),
     now: () => clock,
     gitEnv: { GIT_CONFIG_GLOBAL: '/dev/null' },
+    ...(workers ? { workers: () => workers } : {}),
   });
   return { ...w, reviews, others, typed, ended, tracked, tick: (ms) => { clock += ms; } };
 }
+
+test('a PR\'s reviewer starts in the mode Settings › Workers choose, allowed their tools too, and still can\'t edit or read secrets', async () => {
+  const { reviews, typed, dir } = setup({ workers: { permissionMode: 'auto', allowedTools: ['Bash(npm test:*)'] } });
+  await reviews.start({ repo: 'acme/shop', number: 7 });
+  const launch = JSON.parse(typed.find((t) => t[0] === 'type')[2]);
+  assert.equal(launch.permissionMode, 'auto');
+  const { allow, deny } = JSON.parse(readFileSync(launch.settings, 'utf8')).permissions;
+  const own = prReviewerSettings(dir).permissions;
+  assert.deepEqual(allow, [...own.allow, 'Bash(npm test:*)']);
+  assert.deepEqual(deny, own.deny);
+});
 
 test('a review checkout sits next to the repo\'s main checkout, named for the PR', () => {
   assert.equal(reviewCheckoutPath({ mainPath: '/code/shop' }, 7), '/code/shop-review-7');
@@ -126,7 +138,10 @@ test('Review checks the PR out in its own worktree at its head, and starts a rea
   const launch = JSON.parse(command);
   assert.equal(launch.sessionId, SESSION);
   assert.equal(launch.name, 'PR review · shop#7');
-  assert.equal(launch.permissionMode, 'manual');
+  // Settings › Workers' default, "Your Claude default": no mode given, so it starts as your own Claude settings say.
+  assert.equal(launch.permissionMode, undefined);
+  // Its own file: a task's reviewer starting meanwhile doesn't rewrite its rules.
+  assert.equal(launch.settings, join(dir, 'pr-reviewer.settings.json'));
   assert.equal(launch.isolated, true, 'the PR\'s own settings and your MCP servers stay out');
   assert.deepEqual(JSON.parse(readFileSync(launch.settings, 'utf8')), prReviewerSettings(dir));
   assert.ok(!launch.prompt.includes('\n'), 'one line, typed after claude');

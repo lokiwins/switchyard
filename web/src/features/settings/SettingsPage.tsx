@@ -141,10 +141,10 @@ function Sections({ view, saved }: { view: SettingsView; saved: Fields }) {
       </Panel>
 
       <Panel id="workers-title" title="Workers">
-        <p className={cx(settingHintClass, 'my-3')}>For the workers a lead starts (Start ▾ › Start as lead on the Tasks page), set as each one starts. A prompt for anything not allowed here comes to you on the dashboard; the lead never answers one.</p>
+        <p className={cx(settingHintClass, 'my-3')}>For the workers a lead starts (Start ▾ › Start as lead on the Tasks page) and the review agents (Review on a task or a PR), set as each one starts. A review agent stays read-only in any mode: it can't edit or write files. A prompt for anything not allowed here comes to you on the dashboard; the lead never answers one.</p>
         <div className={settingRowClass}>
           <SelectSetting name="workers.permissionMode" label="Permission mode" options={WORKER_MODES}
-            hint="The mode a worker starts in. Bypassing permissions isn't offered." />
+            hint="The mode a worker or review agent starts in. Bypassing permissions isn't offered." />
           <TextSetting name="workers.allowedTools" label="Allowed without asking" rows={5}
             hint={<>Claude permission rules, one per line: a tool such as <code>Edit</code>, or what it may run, such as <code>Bash(npm test)</code>. Added to your own Claude settings&apos; rules, not instead of them.</>} />
         </div>

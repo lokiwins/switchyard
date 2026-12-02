@@ -227,6 +227,8 @@ async function main() {
     readSession: async (cwd, sessionId) => (agents.default.readSession ? agents.default.readSession(cwd, sessionId) : null),
     // The instructions every review agent follows (Settings › Review Agent Configuration).
     instructions: () => config.settings.prReview.instructions,
+    // How each review agent starts (Settings › Workers): its permission mode and the tools it may use without asking.
+    workers: () => config.settings.workers,
     dir: defaultStoreDir(),
     starts: taskStarts,
     limit: agentLimit,
@@ -239,6 +241,8 @@ async function main() {
     provider: () => agents.default,
     readReply: async (cwd, sessionId) => (agents.default.readReply ? agents.default.readReply(cwd, sessionId) : null),
     instructions: () => config.settings.prReview.instructions,
+    // How each review agent starts (Settings › Workers): its permission mode and the tools it may use without asking.
+    workers: () => config.settings.workers,
     dir: defaultStoreDir(),
     endSession: actions.endSession,
     starts: taskStarts,

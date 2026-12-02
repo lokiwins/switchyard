@@ -6,6 +6,8 @@ import { run } from './exec.js';
 import { createJsonFile, writePrivateFile } from './json-store.js';
 import { taskWorktrees } from './task-links.js';
 import { freeWindowName, runInWindow } from './task-session.js';
+import { DEFAULT_SETTINGS } from './settings.js';
+import { underWorkers } from './worker-launch.js';
 import { fillInstructions, parseReviewVerdict, sinceLastReview } from '../shared/review-instructions.ts';
 
 /*
@@ -162,13 +164,13 @@ export function withWorktreeReviews(repos, statuses) {
  *   checkResults: (opts: { repos }) => Promise<object>, readSession: (cwd, sessionId) => Promise<{ lastReply?: string|null }|null>,
  *   instructions: () => string, defaultBranch?: (mainPath: string) => Promise<string>, dir: string, newSessionId?: () => string,
  *   now?: () => number, starts?: { track }, limit?: { check }, withHooks?: (settings: object) => object,
- *   git?: (cwd: string, args: string[]) => Promise<string> }} deps
- *   `instructions()` is Settings › Review Agent Configuration, read each time.
+ *   git?: (cwd: string, args: string[]) => Promise<string>, workers?: () => { permissionMode: string, allowedTools: readonly string[] } }} deps
+ *   `instructions()` is Settings › Review Agent Configuration, and `workers()` Settings › Workers (how it starts), each read each time.
  */
 export function createReviews({
   taskHub, tmux, provider, getRepos, checkResults, readSession, instructions, defaultBranch = gitDefaultBranch, dir, newSessionId = randomUUID,
   now = Date.now, starts = { track: () => {} }, limit = { check: async () => {} }, withHooks = (settings) => settings,
-  git = (cwd, args) => run('git', ['-C', cwd, ...args]),
+  git = (cwd, args) => run('git', ['-C', cwd, ...args]), workers = () => DEFAULT_SETTINGS.workers,
 }) {
   const settingsFile = join(dir, 'reviewer.settings.json');
   // A review's instructions, and the last report a re-review builds on, named by `key`: the task and folder, or the folder.
@@ -240,10 +242,11 @@ export function createReviews({
     else await rm(previousFile(key), { force: true });
     await writePrivateFile(join(dir, 'reviews'), file,
       fillInstructions(instructions(), facts) + (since ? sinceLastReview(since, previousFile(key)) : ''));
-    await writePrivateFile(dir, settingsFile, `${JSON.stringify(withHooks(REVIEWER_SETTINGS), null, 2)}\n`);
+    const { permissionMode, settings } = underWorkers(REVIEWER_SETTINGS, workers());
+    await writePrivateFile(dir, settingsFile, `${JSON.stringify(withHooks(settings), null, 2)}\n`);
     const sessionId = newSessionId();
     const command = agent.launchCommand(reviewPrompt({ task, branch: worktree.branch, file, since }), {
-      name: `Review · ${oneLine(name)}`, sessionId, permissionMode: 'manual', settings: settingsFile,
+      name: `Review · ${oneLine(name)}`, sessionId, permissionMode, settings: settingsFile,
     });
     const window = await freeWindowName(tmux, `review-${basename(worktree.path)}`);
     const opened = await runInWindow(tmux, { name: window, cwd: worktree.path, command });
