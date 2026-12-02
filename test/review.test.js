@@ -37,7 +37,7 @@ test('the reviewer may read and look at git history, never edit', () => {
 // The instructions from Settings, here just enough to see what they were filled with.
 const INSTRUCTIONS = 'Review {{change.what}}: {{change.title}}\n{{change.description}}\nDiff {{change.base}}...HEAD\n{{change.files}}';
 
-function setup({ live = [], summaries = {}, tasks, full = false, withHooks } = {}) {
+function setup({ live = [], summaries = {}, tasks, full = false, withHooks, workers } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'switchyard-review-'));
   // Each worktree's HEAD, and which commits come before which (a stand-in for git).
   const heads = { '/code/shop-tests': 'c1', '/code/shop-lead': 'l1' };
@@ -91,6 +91,7 @@ function setup({ live = [], summaries = {}, tasks, full = false, withHooks } = {
     starts: { track: (start) => tracked.push(start) },
     limit: { check: async () => { if (full) throw Object.assign(new Error('3 agents are running'), { status: 409 }); } },
     ...(withHooks ? { withHooks } : {}),
+    ...(workers ? { workers: () => workers } : {}),
   });
   return { reviews, typed, dir, tracked, heads, ancestry, getTasks: () => all, setTasks: (next) => { all = next; } };
 }
@@ -106,7 +107,8 @@ test('Review starts a reviewer in the worktree: its own window, a known session 
   assert.equal(window.cwd, '/code/shop-tests');
   assert.equal(window.name, 'review-shop-tests');
   const command = JSON.parse(typed.find((t) => t[0] === 'type')[2]);
-  assert.equal(command.permissionMode, 'manual');
+  // Settings › Workers' default, "Your Claude default": no mode given, so it starts as your own Claude settings say.
+  assert.equal(command.permissionMode, undefined);
   assert.equal(command.sessionId, SESSION);
   assert.equal(command.name, 'Review · Fix the totals');
   assert.equal(command.settings, join(dir, 'reviewer.settings.json'));
@@ -117,6 +119,16 @@ test('Review starts a reviewer in the worktree: its own window, a known session 
   assert.equal(command.prompt, `Review the work on branch sy-wrk001-totals in this folder, for the task: Fix the totals. Your instructions are in ${file}: read that file first and follow it. Don't change any files.`);
   assert.equal(instructionsIn(dir), 'Review Task sy-wrk001 in shop, on branch sy-wrk001-totals: Fix the totals\nRound half up.\n\nIts checks: test failed.\nDiff sy-lead01-build...HEAD\n- src/totals.js');
   assert.deepEqual(getTasks().find((t) => t.id === 'sy-wrk001').reviews, [{ path: '/code/shop-tests', sessionId: SESSION, startedAt: 1000, headSha: 'c1', since: null, rewritten: false }]);
+});
+
+test('a reviewer starts in the mode Settings › Workers choose, allowed their tools too, and still can\'t edit', async () => {
+  const { reviews, typed } = setup({ workers: { permissionMode: 'auto', allowedTools: ['Bash(npm test:*)'] } });
+  await reviews.start({ id: 'sy-wrk001', path: '/code/shop-tests' });
+  const command = commandOf(typed);
+  assert.equal(command.permissionMode, 'auto');
+  const { allow, deny } = JSON.parse(readFileSync(command.settings, 'utf8')).permissions;
+  assert.deepEqual(allow, [...REVIEWER_SETTINGS.permissions.allow, 'Bash(npm test:*)']);
+  assert.deepEqual(deny, REVIEWER_SETTINGS.permissions.deny);
 });
 
 test('a task with no parent is compared with the repo\'s default branch', async () => {

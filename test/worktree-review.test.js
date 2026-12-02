@@ -81,7 +81,8 @@ test("Review on a worktree starts a reviewer there, told Settings' instructions 
   assert.equal(window.cwd, '/code/shop-spike');
   const command = commandOf(typed);
   assert.equal(command.name, 'Review · spike-cache');
-  assert.equal(command.permissionMode, 'manual');
+  // Settings › Workers' default, "Your Claude default": no mode given, so it starts as your own Claude settings say.
+  assert.equal(command.permissionMode, undefined);
   const file = fileIn(command.prompt);
   assert.equal(command.prompt, `Review the work on branch spike-cache in this folder. Your instructions are in ${file}: read that file first and follow it. Don't change any files.`);
   assert.match(readFileSync(file, 'utf8'), /^Review Branch spike-cache in shop: none stated\n.*own merits.*\nDiff origin\/main\.\.\.HEAD\n- src\/cache\.js$/s);
