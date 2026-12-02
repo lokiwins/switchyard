@@ -33,6 +33,13 @@ export function taskFilesIn(folder) {
       await Promise.all(mine.map((name) => rm(join(folder, name), { force: true })));
     },
 
+    /** Each task's `<id>.<kind>.json` path, by task id: a lead's MCP config is kind "mcp". */
+    async pathsOf(kind) {
+      const suffix = `.${kind}.json`;
+      const ofKind = (await names()).filter((name) => name.endsWith(suffix) && TASK_ID.pattern.test(name.slice(0, -suffix.length)));
+      return new Map(ofKind.map((name) => [name.slice(0, -suffix.length), join(folder, name)]));
+    },
+
     /** Remove every task's files but those of the tasks in `ids` (a Set); resolves to how many went. Other files stay. */
     async keepOnly(ids) {
       const stale = (await names()).filter((name) => TASK_ID.pattern.test(idOf(name)) && !ids.has(idOf(name)));

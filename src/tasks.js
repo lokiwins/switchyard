@@ -155,6 +155,45 @@ export function createTaskService({
     }
   }
 
+  /** The repo (one switchyard discovered), the branch (named after the task when not chosen) and the worktree's path. */
+  async function placeFor(mainPath, chosen, prompt) {
+    const state = await stateService.getState();
+    const repo = state.repos.find((r) => r.mainPath === mainPath);
+    if (!repo) throw new ActionError(404, 'That folder is not one of your repositories');
+    const branch = chosen ?? await branchForTask(repo, prompt);
+    await checkBranchName(mainPath, branch);
+    return { repo, branch, path: worktreePathFor(repo, branch) };
+  }
+
+  /** Whether git lists `path` as a worktree of the repo on `branch`: asked now, as the repo list may be a minute old. */
+  async function isWorktreeOn(mainPath, path, branch) {
+    const listed = await gitIn(mainPath, ['worktree', 'list', '--porcelain']);
+    return listed.split(/\n\n+/).some((entry) => {
+      const lines = entry.split('\n');
+      return lines.includes(`worktree ${path}`) && lines.includes(`branch refs/heads/${branch}`);
+    });
+  }
+
+  async function checkBase(repo, base) {
+    if (base && !await refExists(repo.mainPath, `refs/heads/${base}`)) throw new ActionError(409, `The branch to start from, ${base}, isn't in ${repo.name}`);
+  }
+
+  /**
+   * The task's worktree, and no agent: for a lead you run yourself (see hub-start.js). Kept when it's
+   * already there on the branch, so asking again is harmless; any other folder of its name is refused.
+   */
+  async function makeWorktree(body) {
+    const { repo: mainPath, branch: chosen, prompt, base } = parseNewTask(body);
+    const { repo, branch, path } = await placeFor(mainPath, chosen, prompt);
+    if (exists(path)) {
+      if (await isWorktreeOn(mainPath, path, branch)) return { path, branch };
+      throw new ActionError(409, `${path} already exists, and isn't a worktree on ${branch}`);
+    }
+    await checkBase(repo, base);
+    await addWorktree(mainPath, path, branch, base);
+    return { path, branch };
+  }
+
   /**
    * `launch` is how a lead or a worker starts (see hub-start.js): { permissionMode, settings, mcpConfig }.
    * It comes from switchyard itself, never from the page's body.
@@ -170,16 +209,11 @@ export function createTaskService({
     const options = settings ? { ...given, settings } : given;
     // Settings › Agents › Most agents running at once (see agent-limit.js), before any worktree is made.
     await limit.check();
-    const state = await stateService.getState();
-    const repo = state.repos.find((r) => r.mainPath === mainPath);
-    if (!repo) throw new ActionError(404, 'That folder is not one of your repositories');
-    const branch = chosen ?? await branchForTask(repo, prompt);
-    await checkBranchName(mainPath, branch);
-    const path = worktreePathFor(repo, branch);
+    const { repo, branch, path } = await placeFor(mainPath, chosen, prompt);
     if (exists(path)) throw new ActionError(409, `${path} already exists`);
     const window = windowNameFor(basename(path));
     if (await tmux.hasWindow(TASK_SESSION, window)) throw new ActionError(409, `The ${TASK_SESSION} tmux session already has a window named ${window}`);
-    if (base && !await refExists(mainPath, `refs/heads/${base}`)) throw new ActionError(409, `The branch to start from, ${base}, isn't in ${repo.name}`);
+    await checkBase(repo, base);
 
     await addWorktree(mainPath, path, branch, base);
     const started = await startAgent(provider, mainPath, path, window, prompt, options);
@@ -188,5 +222,5 @@ export function createTaskService({
     return { path, branch, session: TASK_SESSION, window, provider: provider.id };
   }
 
-  return { startTask };
+  return { startTask, makeWorktree };
 }

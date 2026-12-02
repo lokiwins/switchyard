@@ -79,11 +79,16 @@ export function createLeadAccess({ dir, port, withHooks = (settings) => settings
     return `${id}.${sign(await getSecret(), id)}`;
   }
 
+  const files = taskFilesIn(join(dir, LEADS_DIR));
+
   return {
     tokenFor,
 
     /** The leads' files (see task-files.js): removed when their task closes. */
-    files: taskFilesIn(join(dir, LEADS_DIR)),
+    files,
+
+    /** Each lead's MCP config file, by task id: its path only, for a lead you run yourself to load. */
+    configPaths: () => files.pathsOf('mcp'),
 
     /** The task id an Authorization header's token leads, or null when it's missing or not one this switchyard signed. */
     async leadFrom(header) {

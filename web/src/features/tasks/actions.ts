@@ -1,7 +1,7 @@
 import { openPane } from '../../stores/panes';
 import { changeTask } from './api';
 import { useTasksUi } from './store';
-import type { ShownTask, TaskFields } from './types';
+import type { Lead, ShownTask, TaskFields } from './types';
 import type { ActionBody } from '../../../../shared/actions.ts';
 
 /*
@@ -43,10 +43,11 @@ export const taskActions = {
     submitLabel: 'Add subtask',
     save: (fields) => createTask(fields, { parentId: parent.id }, 'Added subtask'),
   }),
-  async start(task: ShownTask, repo: string, lead: boolean) {
+  async start(task: ShownTask, repo: string, lead: Lead) {
     ui().markCreating(task.id, true);
     try {
-      await changeTask('/api/hub/tasks/start', { id: task.id, repo, ...(lead ? { lead } : {}) });
+      // From outside, no session starts: the row shows the config file to give your own lead.
+      await changeTask('/api/hub/tasks/start', { id: task.id, repo, ...(lead ? { lead } : {}) }, lead === 'outside' ? `Lead config written: ${task.title}` : undefined);
     } finally {
       ui().markCreating(task.id, false);
     }

@@ -128,6 +128,34 @@ test('a subtask can\'t lead (workers are one level deep), and lead must be true 
   await assert.rejects(starter.start({ id: 'sy-k3x9q2', repo: '/code/shop', lead: 'yes' }), (error) => error.status === 400);
 });
 
+test('Lead from outside: the task\'s worktree and lead config file, and no session; your own agent leads with that file', async () => {
+  const calls = [];
+  const starter = createHubStarter({
+    taskHub: { list: async () => [task()] },
+    newTask: {
+      startTask: async () => { throw new Error('no session for an outside lead'); },
+      makeWorktree: async (body) => { calls.push(body); return { path: '/code/shop-x', branch: body.branch }; },
+    },
+    writeLeadConfig: async (id) => { calls.push(id); return { mcpConfig: `/cfg/leads/${id}.mcp.json`, settings: `/cfg/leads/${id}.settings.json` }; },
+    rediscover: async () => { calls.push('rediscover'); },
+  });
+  const result = await starter.start({ id: 'sy-k3x9q2', repo: '/code/shop', lead: 'outside' });
+  assert.deepEqual(result, { path: '/code/shop-x', branch: 'sy-k3x9q2-email-receipt-after-each-charge', mcpConfig: '/cfg/leads/sy-k3x9q2.mcp.json' });
+  // The worktree first, so a refused one leaves no config behind.
+  assert.deepEqual(calls.slice(1), ['sy-k3x9q2', 'rediscover']);
+  assert.equal(calls[0].repo, '/code/shop');
+  assert.equal(calls[0].branch, 'sy-k3x9q2-email-receipt-after-each-charge');
+});
+
+test('a subtask can\'t lead from outside either', async () => {
+  const starter = createHubStarter({
+    taskHub: { list: async () => [task({ id: 'sy-child1', parentId: 'sy-k3x9q2' })] },
+    newTask: { startTask: async () => ({}), makeWorktree: async () => ({}) },
+    writeLeadConfig: async () => ({ mcpConfig: '/cfg.json', settings: '/s.json' }),
+  });
+  await assert.rejects(starter.start({ id: 'sy-child1', repo: '/code/shop', lead: 'outside' }), (error) => error.status === 400);
+});
+
 test('a worker (started by its lead) gets the Workers settings: its permission mode and settings file', async () => {
   const calls = [];
   const prepared = [];

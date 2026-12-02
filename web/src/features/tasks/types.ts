@@ -56,8 +56,13 @@ export interface HubTask {
   closedAt?: number | null;
   closedAs?: 'done' | 'dropped' | null;
   parentId?: string | null;
+  // The lead config file a lead you run yourself loads (Start ▾ › Lead from outside); its path, never its token.
+  leadConfig?: string | null;
   work: Work[];
 }
+
+/** How Start ▾ starts a task: not as lead, as a Claude lead, or with a lead you run yourself. */
+export type Lead = boolean | 'outside';
 
 /** A task as the page shows it: where it stands, any start under way, its subtasks, and what you've just asked of it. */
 export interface ShownTask extends HubTask {

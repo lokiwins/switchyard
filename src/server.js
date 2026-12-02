@@ -290,6 +290,7 @@ async function main() {
     sessionGraphs, sessionRemoval, taskCleanup, checks, stateService, prService, actions, tasks, taskStarts, taskTools, taskHub, taskSources, hubStarter, ticketDetails, githubIssues, liveTerminals, cleanup, approvals, hookInstalled, capabilities, settingsService, mcpEndpoint, reviews, prReviews, sessionEvents, port: config.port,
     // The files a lead's or worker's Claude starts with, removed when their task closes (see task-files.js).
     taskFiles: [leadAccess.files, workerLaunch.files],
+    leadConfigs: () => leadAccess.configPaths(),
   };
   const logError = (label) => (error) => log.warn(label, error);
   const doneTaskSweep = createDoneTaskSweep({

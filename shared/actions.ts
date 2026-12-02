@@ -78,7 +78,8 @@ export const ACTION_BODIES = {
   '/api/hub/tasks/reopen': taskId,
   '/api/hub/tasks/delete': taskId,
   '/api/hub/tasks/worktree-choice': z.strictObject({ path: text, keep: flag }),
-  '/api/hub/tasks/start': z.strictObject({ id: text, repo: text, lead: flag.optional(), provider: nullableText }),
+  // lead: 'outside' makes the worktree and lead config file for a lead you run yourself (see hub-start.js).
+  '/api/hub/tasks/start': z.strictObject({ id: text, repo: text, lead: z.union([flag, z.literal('outside')]).optional(), provider: nullableText }),
   '/api/hub/tasks/review': z.strictObject({ id: text, path: text }),
   '/api/worktrees/review': z.strictObject({ path: text }),
   '/api/checks/run': z.strictObject({ path: text, name: optionalText }),
