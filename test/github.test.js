@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  buildBranchPrQuery, fetchBranchPrs, isCopilotLogin, searchPrLists, parseGithubRemote, summarizeChecks, summarizeReviews,
+  buildBranchPrQuery, fetchBranchPrs, fetchRepoPrLists, isCopilotLogin, searchPrLists, parseGithubRemote, summarizeChecks, summarizeReviews,
 } from '../src/github.js';
 
 test('parseGithubRemote handles ssh and https remotes', () => {
@@ -151,25 +151,28 @@ test('fetchBranchPrs splits very large batches', async () => {
   assert.equal(calls, 2);
 });
 
-test('searchPrLists asks for every due PR list in one GraphQL query', async () => {
+test('searchPrLists searches each due list in its own request, all at once (GitHub runs one query\'s searches in turn)', async () => {
   const calls = [];
   const node = { number: 4, title: 'Fix', url: 'https://x/4', isDraft: false, updatedAt: 't', repository: { nameWithOwner: 'acme/app' }, author: { login: 'sam' }, comments: { totalCount: 2 } };
-  const lists = await searchPrLists(['authored', 'team'], {
-    runGh: async (args) => {
+  const answers = [];
+  const searching = searchPrLists(['authored', 'team'], {
+    runGh: (args) => new Promise((resolve) => {
       calls.push(args);
-      return JSON.stringify({ data: { authored: { nodes: [node, {}] }, team: { nodes: [] } } });
-    },
+      const name = args.includes('authored=is:pr is:open author:@me') ? 'authored' : 'team';
+      answers.push(() => resolve(JSON.stringify({ data: { [name]: { nodes: name === 'authored' ? [node, {}] : [] } } })));
+    }),
   });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.length, 2, 'both asked before either answers');
+  answers.forEach((answer) => answer());
+  const lists = await searching;
 
-  assert.equal(calls.length, 1);
-  const [args] = calls;
-  assert.deepEqual(args.slice(0, 2), ['api', 'graphql']);
-  const query = args.find((arg) => arg.startsWith('query='));
-  assert.match(query, /authored: search\(query: \$authored, type: ISSUE, first: 100\)/);
-  assert.match(query, /team: search\(query: \$team/);
-  assert.doesNotMatch(query, /direct/);
-  assert.ok(args.includes('authored=is:pr is:open author:@me'));
-  assert.ok(args.includes('team=is:pr is:open review-requested:@me'));
+  for (const args of calls) assert.deepEqual(args.slice(0, 2), ['api', 'graphql']);
+  const [authoredQuery, teamQuery] = calls.map((args) => fieldsOf(args).query);
+  assert.match(authoredQuery, /authored: search\(query: \$authored, type: ISSUE, first: 100\)/);
+  assert.doesNotMatch(authoredQuery, /team/);
+  assert.match(teamQuery, /team: search\(query: \$team/);
+  assert.equal(fieldsOf(calls[1]).team, 'is:pr is:open review-requested:@me');
   const { comments, ...rest } = node;
   assert.deepEqual(lists, { authored: [{ ...rest, commentsCount: 2 }], team: [] }, 'shaped as gh search prs gives them; non-PR nodes dropped');
 });
@@ -190,21 +193,23 @@ test('searchPrLists asks each list for its page info, and a list with no more pa
   assert.doesNotMatch(fieldsOf(calls[0]).query, /after:/, 'the first page needs no cursor');
 });
 
-test('searchPrLists follows a list past 100 PRs, asking again for that list alone from its cursor', async () => {
+test('searchPrLists follows a list past 100 PRs from its cursor', async () => {
   const calls = [];
   const pages = {
-    first: { data: { team: { nodes: [listNode(1), listNode(2)], pageInfo: { hasNextPage: true, endCursor: 'c2' } }, authored: { nodes: [listNode(9)], pageInfo: { hasNextPage: false, endCursor: 'x' } } } },
+    team: { data: { team: { nodes: [listNode(1), listNode(2)], pageInfo: { hasNextPage: true, endCursor: 'c2' } } } },
+    authored: { data: { authored: { nodes: [listNode(9)], pageInfo: { hasNextPage: false, endCursor: 'x' } } } },
     c2: { data: { team: { nodes: [listNode(3)], pageInfo: { hasNextPage: false, endCursor: 'c3' } } } },
   };
   const lists = await searchPrLists(['authored', 'team'], {
     runGh: async (args) => {
       calls.push(args);
-      return JSON.stringify(pages[fieldsOf(args).teamAfter ?? 'first']);
+      const fields = fieldsOf(args);
+      return JSON.stringify(pages[fields.teamAfter ?? ('team' in fields ? 'team' : 'authored')]);
     },
   });
 
-  assert.equal(calls.length, 2);
-  const second = fieldsOf(calls[1]);
+  assert.equal(calls.length, 3, 'a page of each list, then the next page of team');
+  const second = fieldsOf(calls.find((args) => fieldsOf(args).teamAfter));
   assert.equal(second.teamAfter, 'c2');
   assert.equal(second.team, 'is:pr is:open review-requested:@me');
   assert.ok(!('authored' in second), 'a finished list is not asked again');
@@ -228,4 +233,88 @@ test('searchPrLists stops at the 1000 results GitHub search gives, even if it sa
 
 test('searchPrLists refuses a list it does not know', async () => {
   await assert.rejects(searchPrLists(['authored', 'everything'], { runGh: async () => '{}' }), /everything/);
+});
+
+const repoPr = (number, { author = 'sam', requested = [], updatedAt = 't', repo = 'acme/app' } = {}) => ({
+  ...listNode(number), updatedAt, repository: { nameWithOwner: repo }, author: { login: author },
+  reviewRequests: { nodes: requested.map((who) => ({ requestedReviewer: who.startsWith('@') ? { __typename: 'Team', slug: who.slice(1) } : { __typename: 'User', login: who } })) },
+});
+
+test('fetchRepoPrLists reads the open PRs of every repo in one query, straight from each repo rather than the search index', async () => {
+  const calls = [];
+  const lists = await fetchRepoPrLists(['acme/app', 'acme/api'], {
+    runGh: async (args) => {
+      calls.push(args);
+      return JSON.stringify({ data: {
+        viewer: { login: 'Me' },
+        r0: { pullRequests: { nodes: [repoPr(1, { author: 'me' }), repoPr(2, { requested: ['me', '@core'] }), repoPr(3, { requested: ['@core'] }), repoPr(4)] } },
+        r1: null,
+      } });
+    },
+  });
+
+  assert.equal(calls.length, 1);
+  const fields = fieldsOf(calls[0]);
+  assert.deepEqual([fields.o0, fields.n0, fields.o1, fields.n1], ['acme', 'app', 'acme', 'api'], 'repo names go in as variables, never into the query text');
+  assert.match(fields.query, /viewer \{ login \}/);
+  assert.match(fields.query, /r0: repository\(owner: \$o0, name: \$n0\) \{ pullRequests\(states: OPEN/);
+  assert.deepEqual(lists.authored.map((pr) => pr.number), [1], 'yours, whatever the login\'s case');
+  assert.deepEqual(lists.direct.map((pr) => pr.number), [2], 'only PRs asking you by name; a team\'s request is left to the search');
+  assert.deepEqual(Object.keys(lists.direct[0]).sort(), Object.keys({ ...listNode(2), commentsCount: 0 }).filter((k) => k !== 'comments').sort(), 'shaped like a search result');
+});
+
+test('fetchRepoPrLists asks nothing when no repo here is on GitHub', async () => {
+  let asked = false;
+  assert.deepEqual(await fetchRepoPrLists([], { runGh: async () => { asked = true; return '{}'; } }), { authored: [], direct: [] });
+  assert.equal(asked, false);
+});
+
+test('fetchRepoPrLists skips a name that is not owner/repo', async () => {
+  const calls = [];
+  await fetchRepoPrLists(['acme/app', 'nope', 'a/b/c'], { runGh: async (args) => { calls.push(args); return JSON.stringify({ data: { viewer: { login: 'me' } } }); } });
+  assert.doesNotMatch(fieldsOf(calls[0]).query, /r1:/);
+});
+
+test('fetchRepoPrLists leaves out a repo GitHub cannot find (say, deleted), and keeps leaving it out', async () => {
+  const calls = [];
+  const unreachable = new Set();
+  const runGh = async (args) => {
+    calls.push(fieldsOf(args));
+    if (Object.values(fieldsOf(args)).includes('gone')) throw new Error(`gh api graphql -f query=... failed: gh: Could not resolve to a Repository with the name 'acme/gone'.`);
+    return JSON.stringify({ data: { viewer: { login: 'me' }, r0: { pullRequests: { nodes: [repoPr(1, { requested: ['me'] })] } } } });
+  };
+  const lists = await fetchRepoPrLists(['acme/app', 'acme/gone'], { runGh, unreachable });
+  assert.deepEqual(lists.direct.map((pr) => pr.number), [1]);
+  assert.deepEqual([...unreachable], ['acme/gone']);
+  calls.length = 0;
+  await fetchRepoPrLists(['acme/app', 'acme/gone'], { runGh, unreachable });
+  assert.equal(calls.length, 1, 'not asked about again');
+});
+
+test('fetchRepoPrLists fails with what GitHub said, not the whole query', async () => {
+  await assert.rejects(
+    fetchRepoPrLists(['acme/app'], { runGh: async () => { throw new Error('gh api graphql -f query=query(...) { long } failed: HTTP 502: Bad gateway'); } }),
+    (error) => error.message === 'HTTP 502: Bad gateway',
+  );
+});
+
+test('fetchRepoPrLists reads many repos a few at a time, all at once: one query on thirty repos takes GitHub seconds', async () => {
+  const repos = Array.from({ length: 12 }, (_, i) => `acme/app${i}`);
+  const asked = [];
+  let inFlight = 0;
+  let most = 0;
+  const lists = await fetchRepoPrLists(repos, {
+    runGh: async (args) => {
+      inFlight += 1;
+      most = Math.max(most, inFlight);
+      const fields = fieldsOf(args);
+      asked.push(Object.keys(fields).filter((key) => key.startsWith('n')).length);
+      await new Promise((resolve) => setImmediate(resolve));
+      inFlight -= 1;
+      return JSON.stringify({ data: { viewer: { login: 'me' }, r0: { pullRequests: { nodes: [repoPr(1, { repo: `acme/${fields.n0}`, requested: ['me'] })] } } } });
+    },
+  });
+  assert.deepEqual(asked, [5, 5, 2]);
+  assert.equal(most, 3);
+  assert.equal(lists.direct.length, 3, 'every chunk\'s PRs');
 });

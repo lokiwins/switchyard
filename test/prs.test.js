@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildLocalIndex, copilotStatus, parsePrRef, prStage, sortByStage } from '../src/prs.js';
+import { buildLocalIndex, copilotStatus, githubRepos, parsePrRef, prStage, sortByStage } from '../src/prs.js';
 
 const base = {
   isDraft: false, mergeable: 'MERGEABLE', mergeStateStatus: 'BLOCKED',
@@ -68,4 +68,9 @@ test('parsePrRef accepts owner/repo and a positive integer, rejecting anything e
   for (const bad of [{ repo: 'org/repo/../x', number: 1 }, { repo: 'org', number: 1 }, { repo: 'o/r', number: 0 }, { repo: 'o/r', number: 1.5 }, null]) {
     assert.throws(() => parsePrRef(bad), (error) => error.status === 400);
   }
+});
+
+test('githubRepos names each GitHub repo of your folders once', () => {
+  const state = { repos: [{ github: 'acme/app' }, { github: null }, { github: 'acme/app' }, { github: 'acme/api' }] };
+  assert.deepEqual(githubRepos(state), ['acme/app', 'acme/api']);
 });

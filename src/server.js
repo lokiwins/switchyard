@@ -14,7 +14,7 @@ import { createAgentFeed, watchFolder } from './agent-feed.js';
 import { createApprovalBroker } from './approvals.js';
 import { isHookInstalled, readClaudeSettings } from './claude-hook.js';
 import { createSessionEvents, createSessionSettings } from './session-events.js';
-import { buildLocalIndex, createPrService } from './prs.js';
+import { buildLocalIndex, createPrService, githubRepos } from './prs.js';
 import { resolveTerminalApp } from './settings.js';
 import { createSessionRemoval } from './session-removal.js';
 import { createStateService } from './state.js';
@@ -157,6 +157,7 @@ async function main() {
   prService = createPrService({
     settings: config.settings,
     getLocalIndex: () => stateService.getLocal().then(buildLocalIndex),
+    getGithubRepos: () => stateService.getLocal().then(githubRepos),
     agentReviews: () => stateService.getSessions().then((s) => prReviews.forPage(s.repos)),
   });
   const terminal = followingTerminal(config);

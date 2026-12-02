@@ -230,27 +230,106 @@ export function buildPrListsQuery(names, cursors = {}) {
   return { query, variables };
 }
 
+/** @param {Record<string, any>} node */
 const asListPr = ({ comments, ...pr }) => ({ ...pr, commentsCount: comments?.totalCount ?? 0 });
 
-/**
- * The open PRs in each of `names` (authored, direct, team), in one request
- * rather than a search each, shaped as `gh search prs` gives them. A list with
- * more than one page is asked for again, alone, from where it left off.
- */
-export async function searchPrLists(names, { runGh = gh } = {}) {
-  const lists = Object.fromEntries(names.map((name) => [name, []]));
-  let due = names;
+/** One list's open PRs, page by page (each page asked only once the last says there's more). */
+async function searchPrList(name, runGh) {
+  const found = [];
   let cursors = {};
-  for (let page = 0; page < MAX_LIST_PAGES && due.length; page += 1) {
-    const { query, variables } = buildPrListsQuery(due, cursors);
+  for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
+    const { query, variables } = buildPrListsQuery([name], cursors);
     const args = ['api', 'graphql', '-f', `query=${query}`, ...Object.entries(variables).flatMap(([key, value]) => ['-f', `${key}=${value}`])];
     const { data } = JSON.parse(await runGh(args));
-    for (const name of due) lists[name].push(...(data?.[name]?.nodes ?? []).filter((node) => node.number).map(asListPr));
-    const more = due.filter((name) => data?.[name]?.pageInfo?.hasNextPage && data[name].pageInfo.endCursor);
-    cursors = Object.fromEntries(more.map((name) => [name, data[name].pageInfo.endCursor]));
-    due = more;
+    found.push(...(data?.[name]?.nodes ?? []).filter((node) => node.number).map(asListPr));
+    const { hasNextPage, endCursor } = data?.[name]?.pageInfo ?? {};
+    if (!hasNextPage || !endCursor) break;
+    cursors = { [name]: endCursor };
   }
-  return lists;
+  return found;
+}
+
+/**
+ * The open PRs in each of `names` (authored, direct, team), shaped as `gh search prs` gives them. Each list is
+ * its own request, all sent at once: GitHub runs the searches in one query one after another, a second or two each.
+ */
+export async function searchPrLists(names, { runGh = gh } = {}) {
+  const unknown = names.find((name) => !Object.hasOwn(PR_LISTS, name));
+  if (unknown) throw new Error(`Unknown PR list: ${unknown}`);
+  const found = await Promise.all(names.map((name) => searchPrList(name, runGh)));
+  return Object.fromEntries(names.map((name, i) => [name, found[i]]));
+}
+
+// The open PRs read from each repo: the latest updated, as a PR just opened or just asking you is.
+// Kept small: thirty repos cost about a dozen of GitHub's 5000 points an hour per read.
+const REPO_PR_LIMIT = 30;
+const REVIEW_REQUEST_LIMIT = 5;
+// GitHub's answer for a repo it can't find (deleted, or no longer yours to read).
+const UNRESOLVED_REPO = /Could not resolve to a Repository with the name '([^']+)'/g;
+// How many times a read is asked again without the repos GitHub couldn't find.
+const MAX_REPO_RETRIES = 3;
+// Repos per query, the queries sent at once: one query on thirty repos takes GitHub seconds, five at a time about one.
+const REPOS_PER_READ = 5;
+// What gh said, without the command line (the whole query) the runner puts before it.
+const ghSaid = (error) => {
+  const message = messageOf(error);
+  const at = message.lastIndexOf(' failed: ');
+  return at === -1 ? message : message.slice(at + ' failed: '.length);
+};
+const REPO_NAME = /^[\w.-]+\/[\w.-]+$/;
+const sameLogin = (a, b) => Boolean(a && b) && a.toLowerCase() === b.toLowerCase();
+
+/**
+ * Your PRs, and the PRs asking you by name for a review, in `repos` ("owner/name", the GitHub repos of the folders
+ * here), read from each repo a few repos to a query, the queries sent at once. Search can be minutes behind a new PR; a repo's own list never is.
+ * A team's request is left to the search: which teams you're in isn't known here. A repo GitHub can't find is
+ * added to `unreachable` and left out from then on.
+ * @param {string[]} repos
+ * @param {{ runGh?: typeof gh, unreachable?: Set<string> }} [options]
+ * @returns {Promise<{ authored: Record<string, any>[], direct: Record<string, any>[] }>}
+ */
+export async function fetchRepoPrLists(repos, { runGh = gh, unreachable = new Set() } = {}) {
+  const named = repos.filter((repo) => REPO_NAME.test(repo));
+  const chunks = [];
+  for (let i = 0; i < named.length; i += REPOS_PER_READ) chunks.push(named.slice(i, i + REPOS_PER_READ));
+  const read = await Promise.all(chunks.map((chunk) => readSkippingUnresolved(chunk, runGh, unreachable)));
+  return { authored: read.flatMap((lists) => lists.authored), direct: read.flatMap((lists) => lists.direct) };
+}
+
+/** `repos` read in one query, asked again without any GitHub can't find (added to `unreachable`). */
+async function readSkippingUnresolved(repos, runGh, unreachable) {
+  for (let attempt = 0; ; attempt += 1) {
+    const named = repos.filter((repo) => !unreachable.has(repo));
+    if (named.length === 0) return { authored: [], direct: [] };
+    try {
+      return await readRepoPrLists(named, runGh);
+    } catch (error) {
+      const said = ghSaid(error);
+      const missing = [...said.matchAll(UNRESOLVED_REPO)].map((match) => match[1]).filter((repo) => named.includes(repo));
+      if (missing.length === 0 || attempt >= MAX_REPO_RETRIES) throw new Error(said, { cause: error });
+      missing.forEach((repo) => unreachable.add(repo));
+    }
+  }
+}
+
+async function readRepoPrLists(named, runGh) {
+  const params = named.flatMap((_, i) => [`$o${i}: String!`, `$n${i}: String!`]).join(', ');
+  const fields = `${LIST_PR_FIELDS} reviewRequests(first: ${REVIEW_REQUEST_LIMIT}) { nodes { requestedReviewer { __typename ... on User { login } } } }`;
+  const reads = named.map((_, i) => `r${i}: repository(owner: $o${i}, name: $n${i}) { pullRequests(states: OPEN, first: ${REPO_PR_LIMIT}, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${fields} } } }`);
+  const query = `query(${params}) { viewer { login } ${reads.join(' ')} }`;
+  const variables = named.flatMap((repo, i) => {
+    const [owner, name] = repo.split('/');
+    return [`o${i}=${owner}`, `n${i}=${name}`];
+  });
+  const { data } = JSON.parse(await runGh(['api', 'graphql', '-f', `query=${query}`, ...variables.flatMap((value) => ['-f', value])]));
+  const me = data?.viewer?.login;
+  const prs = named.flatMap((_, i) => data?.[`r${i}`]?.pullRequests?.nodes ?? []).filter((node) => node?.number);
+  const asksMe = (pr) => (pr.reviewRequests?.nodes ?? []).some(({ requestedReviewer: who }) => who?.__typename === 'User' && sameLogin(who.login, me));
+  const shaped = ({ reviewRequests, ...pr }) => asListPr(pr);
+  return {
+    authored: prs.filter((pr) => sameLogin(pr.author?.login, me)).map(shaped),
+    direct: prs.filter(asksMe).map(shaped),
+  };
 }
 
 /** Everything the PR page shows for one PR, with checks and reviews summarized. */

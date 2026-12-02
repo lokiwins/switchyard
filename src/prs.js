@@ -1,5 +1,5 @@
 import { ActionError, messageOf } from './errors.js';
-import { isCopilotLogin, requestCopilotReview } from './github.js';
+import { fetchRepoPrLists, isCopilotLogin, requestCopilotReview } from './github.js';
 import { BACKGROUND_FACTOR, RETURN_FRESH_MS, createPrSync } from './pr-sync.js';
 import { DEFAULT_SETTINGS } from './settings.js';
 import { log } from './log.js';
@@ -66,6 +66,11 @@ export function sortByStage(prs) {
   return [...prs].sort((a, b) => rank(a) - rank(b) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
 }
 
+/** The GitHub repos ("owner/name") of your folders, each once. */
+export function githubRepos(state) {
+  return [...new Set(state.repos.map((repo) => repo.github).filter(Boolean))];
+}
+
 /** Index local worktrees by "owner/repo#branch" so PRs can link to where they are checked out. */
 export function buildLocalIndex(state) {
   const entries = state.repos.flatMap((repo) => (repo.github ? repo.worktrees : [])
@@ -105,11 +110,13 @@ function prFromEntry(item, entry) {
  * only header badges ask, and not at all when nothing is open.
  */
 /**
+ * `getGithubRepos()`, when given, names the GitHub repos of your folders ("owner/name"): their open PRs are read
+ * straight from GitHub as well as searched for.
  * `agentReviews()`, when given, gives the PR review agents' statuses (see pr-review.js) as { statusOf(key), canReview(repo) }:
  * each PR awaiting your review shows its own, and Review only where its repo is cloned here.
  */
 export function createPrService({
-  getLocalIndex, settings = DEFAULT_SETTINGS, sync = /** @type {ReturnType<typeof createPrSync> | null} */ (null), now = Date.now,
+  getLocalIndex, getGithubRepos = /** @type {(() => Promise<string[]>) | null} */ (null), settings = DEFAULT_SETTINGS, sync = /** @type {ReturnType<typeof createPrSync> | null} */ (null), now = Date.now,
   agentReviews = /** @type {(() => Promise<{ statusOf: (key: string) => Record<string, any> | null, canReview: (repo: string) => boolean }>) | null} */ (null),
 }) {
   const listeners = new Set();
@@ -117,7 +124,11 @@ export function createPrService({
   let lastActive = 0;
   /** @type {ReturnType<typeof setInterval> | null} */
   let timer = null;
-  const prSync = sync ?? createPrSync({ settings, onUpdate: () => notify() });
+  // Your repos' own open PRs join the search's, which can be minutes behind a new one.
+  // Repos GitHub couldn't find (a deleted fork, say), left out until switchyard restarts.
+  const unreachable = new Set();
+  const repoLists = getGithubRepos ? async () => fetchRepoPrLists(await getGithubRepos(), { unreachable }) : null;
+  const prSync = sync ?? createPrSync({ settings, repoLists, onUpdate: () => notify() });
 
   async function build() {
     await prSync.ensureLoaded();
