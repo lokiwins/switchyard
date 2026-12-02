@@ -257,6 +257,8 @@ async function main() {
     // Every change the Agents page hears of, a waiting lead hears too (see worker-wait.js).
     watchChanges: (listener) => agentFeed.watch(listener),
     startChecks: (body) => checks.start(body),
+    // A worker's permission prompts, which Settings › Workers may let its lead answer.
+    approvals, promptsTo: () => config.settings.workers.promptsTo,
   });
   const mcpEndpoint = createMcpEndpoint({ leadFrom: leadAccess.leadFrom, toolsFor: leadTools.forLead });
   // A Claude lead is told in its session when a worker needs the user, finishes its turn or stops (see lead-notes.js).

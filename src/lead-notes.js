@@ -19,9 +19,21 @@ const NEWS = {
   dropped: 'was dropped',
 };
 
+/** What the worker's news says: for a permission prompt, what it asks and who may answer it. */
+function newsOf(w) {
+  const { asks } = w;
+  if (w.state !== 'needs you' || !asks) return NEWS[w.state];
+  return asks.leadMayAnswer
+    ? `asks to use ${asks.tool}: ${asks.summary}; answer it with answer_worker (or the user may)`
+    : `asks the user to use ${asks.tool}: ${asks.summary} (Settings › Workers leaves it to them)`;
+}
+
+/** What's remembered of a worker between looks: its state, and what its permission prompt asks, if it waits on one. */
+const keyOf = (w) => (w.asks ? `${w.state}:${w.asks.tool}:${w.asks.summary}` : w.state);
+
 /** The note for these workers: one line, each worker by id and title. */
 export function noteFor(workers) {
-  const lines = workers.map((w) => `${w.id} (${w.title}) ${NEWS[w.state]}.`);
+  const lines = workers.map((w) => `${w.id} (${w.title}) ${newsOf(w)}.`);
   return `switchyard, on your workers: ${lines.join(' ')} worker_status tells you more.`;
 }
 
@@ -44,23 +56,29 @@ export function createLeadNotes({
   let stuckTimer;
   let unwatch = () => {};
 
-  /** Whether worker `w` is news: in a state it wasn't in, that the lead hasn't been told; on first sight, only needing the user. */
+  /**
+   * Whether worker `w` is news: in a state (or asking something) it wasn't, that the lead hasn't been told; on first
+   * sight, only needing the user. A prompt can reach switchyard after its session turned "needs you": that's news too.
+   */
   function isNews(w, before, told) {
-    if (!(w.state in NEWS) || told.get(w.id) === w.state) return false;
+    if (!(w.state in NEWS)) return false;
     const was = before?.get(w.id);
-    return was === undefined ? w.state === 'needs you' : was !== w.state;
+    if (was === undefined) return w.state === 'needs you';
+    if (was === keyOf(w)) return false;
+    // A wait told the lead this state already; only what a prompt asks would be new.
+    return !(told.get(w.id) === w.state && !w.asks);
   }
 
   /** Look at one lead; type a note if there's news. Resolves to when its next worker may count as stuck. */
   async function look(leadId) {
     const { session, workers, nextStuckAt, told } = await leadTools.peek(leadId);
     const before = lastSeen.get(leadId);
-    const now = new Map(workers.map((w) => [w.id, w.state]));
+    const now = new Map(workers.map((w) => [w.id, keyOf(w)]));
     // Showing a prompt itself: hold the news until it isn't. Workers seen for the first time still count as seen,
     // but one needing the user, which is news even then.
     if (session?.needsYou) {
       const held = new Map(before ?? []);
-      for (const w of workers) if (!held.has(w.id) && w.state !== 'needs you') held.set(w.id, w.state);
+      for (const w of workers) if (!held.has(w.id) && w.state !== 'needs you') held.set(w.id, keyOf(w));
       lastSeen.set(leadId, held);
       return nextStuckAt;
     }

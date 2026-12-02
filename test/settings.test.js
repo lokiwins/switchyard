@@ -202,9 +202,9 @@ test('checks: an unknown "run", a bad timeout, an unknown option or no command i
 
 test('workers: the permission mode a lead\'s workers start in, and the tools they may use without asking', () => {
   // By default nothing changes: workers start as Claude would.
-  assert.deepEqual(parseSettings({}).workers, { permissionMode: 'claude', allowedTools: [] });
+  assert.deepEqual(parseSettings({}).workers, { permissionMode: 'claude', allowedTools: [], promptsTo: 'lead' });
   assert.deepEqual(parseSettings({ workers: { permissionMode: 'acceptEdits', allowedTools: ['Bash(npm test)', 'Edit', 'mcp__github__get_issue', 'Bash(git log:*)'] } }).workers,
-    { permissionMode: 'acceptEdits', allowedTools: ['Bash(npm test)', 'Edit', 'mcp__github__get_issue', 'Bash(git log:*)'] });
+    { permissionMode: 'acceptEdits', allowedTools: ['Bash(npm test)', 'Edit', 'mcp__github__get_issue', 'Bash(git log:*)'], promptsTo: 'lead' });
   for (const mode of ['manual', 'plan', 'auto']) assert.equal(parseSettings({ workers: { permissionMode: mode } }).workers.permissionMode, mode);
   // Never a mode that skips your say altogether.
   for (const bad of ['bypassPermissions', 'dontAsk', 'yolo', '']) assert.throws(() => parseSettings({ workers: { permissionMode: bad } }), /workers.permissionMode/, bad);
@@ -213,8 +213,13 @@ test('workers: the permission mode a lead\'s workers start in, and the tools the
   }
 });
 
+test('workers.promptsTo: a worker\'s prompts the settings don\'t allow go to its lead, then you (the default), or only to you', () => {
+  assert.equal(parseSettings({ workers: { promptsTo: 'you' } }).workers.promptsTo, 'you');
+  for (const bad of ['both', '', true]) assert.throws(() => parseSettings({ workers: { promptsTo: bad } }), /workers.promptsTo/, String(bad));
+});
+
 test('the old "lead without asking" switch in a config file is ignored, not an error: a lead never asks now', () => {
-  for (const old of [true, false]) assert.deepEqual(parseSettings({ workers: { leadWithoutAsking: old } }).workers, { permissionMode: 'claude', allowedTools: [] });
+  for (const old of [true, false]) assert.deepEqual(parseSettings({ workers: { leadWithoutAsking: old } }).workers, { permissionMode: 'claude', allowedTools: [], promptsTo: 'lead' });
 });
 
 test('agents.maxRunning: how many agents may run at once; 0 is no limit', () => {

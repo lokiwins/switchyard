@@ -105,13 +105,13 @@ test('list_workers gives each of the lead\'s subtasks, with its worktree and wha
   const { tools } = setup({ tasks, repos });
   assert.deepEqual(await tools.forLead(LEAD).listWorkers(), [
     {
-      id: 'sy-wrk001', title: 'Tests', state: 'needs you', closedAs: null,
+      id: 'sy-wrk001', title: 'Tests', state: 'needs you', closedAs: null, asks: null,
       worktrees: [{
         repo: 'shop', branch: 'sy-wrk001-tests', path: '/code/shop-tests', checks: [],
         sessions: [{ sessionId: 'abc', status: 'idle', needsYou: true, stuck: false, contextHigh: false }],
       }],
     },
-    { id: 'sy-wrk002', title: 'Docs', state: 'done', closedAs: 'done', worktrees: [] },
+    { id: 'sy-wrk002', title: 'Docs', state: 'done', closedAs: 'done', asks: null, worktrees: [] },
   ]);
 });
 
@@ -152,7 +152,7 @@ test('worker_status: its state, sessions with their last reply, and its work nex
   const status = await tools.forLead(LEAD).workerStatus({ id: 'sy-wrk001' });
   assert.deepEqual(reports, [{ path: '/code/shop-tests', base: `${LEAD}-build` }]);
   assert.deepEqual(status, {
-    id: 'sy-wrk001', title: 'Tests', state: 'idle', closedAs: null,
+    id: 'sy-wrk001', title: 'Tests', state: 'idle', closedAs: null, asks: null,
     worktrees: [{
       repo: 'shop', branch: 'sy-wrk001-tests', path: '/code/shop-tests',
       sessions: [{ sessionId: 'abc', status: 'idle', needsYou: false, stuck: false, contextHigh: false, lastReply: 'Tests written; 2 fail on rounding.', activity: null }],
