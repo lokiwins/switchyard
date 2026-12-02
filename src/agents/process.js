@@ -1,4 +1,5 @@
 import { run } from '../exec.js';
+import { codeOf } from '../errors.js';
 
 const START_TOLERANCE_MS = 2000;
 // A running process's start time doesn't change; each is looked up again this often anyway,
@@ -10,7 +11,7 @@ export function isProcessAlive(pid) {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return error.code === 'EPERM';
+    return codeOf(error) === 'EPERM';
   }
 }
 

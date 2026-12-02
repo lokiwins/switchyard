@@ -3,6 +3,7 @@ import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { log } from './log.js';
+import { codeOf } from './errors.js';
 
 /*
  * switchyard's own files, outside the checkout: the task tools' token and
@@ -50,7 +51,7 @@ export function createJsonFile(dir, name, { now = Date.now, logger = log } = {})
       await rename(file, aside);
       logger.warn(`reading ${name}`, `${file} was damaged; it was moved to ${aside} and is started afresh`);
     } catch (error) {
-      if (error.code !== 'ENOENT') throw error; // another read already moved it
+      if (codeOf(error) !== 'ENOENT') throw error; // another read already moved it
     }
   }
 
@@ -60,7 +61,7 @@ export function createJsonFile(dir, name, { now = Date.now, logger = log } = {})
       try {
         text = await readFile(file, 'utf8');
       } catch (error) {
-        if (error.code === 'ENOENT') return {};
+        if (codeOf(error) === 'ENOENT') return {};
         throw error;
       }
       const data = parseObject(text);

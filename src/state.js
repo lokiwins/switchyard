@@ -7,6 +7,7 @@ import { isHidden } from './session-removal.js';
 import { createStatusTracker } from './status-tracker.js';
 import { sessionAlerts } from './stuck.js';
 import { log } from './log.js';
+import { messageOf } from './errors.js';
 
 // git status only runs where files changed (see status-tracker.js) and GitHub data refreshes
 // in the background on its own TTLs, so a full rebuild is cheap enough to do every few seconds.
@@ -157,7 +158,7 @@ export function createStateService({
       return await fromGithub('branch-prs', PR_TTL_MS, async () => ({ signature, ...await github.fetchBranchPrs(requests) }),
         { ...scan, force, fallback: empty });
     } catch (error) {
-      return { ...empty, errors: [{ source: 'github', message: error.message }] };
+      return { ...empty, errors: [{ source: 'github', message: messageOf(error) }] };
     }
   }
 

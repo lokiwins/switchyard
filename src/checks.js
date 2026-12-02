@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { ActionError } from './errors.js';
+import { ActionError, messageOf } from './errors.js';
 import { run } from './exec.js';
 import { createJsonFile, defaultStoreDir } from './json-store.js';
 import { log } from './log.js';
@@ -161,7 +161,7 @@ export function createChecks({
       try {
         await runOne(path, check, trigger);
       } catch (error) {
-        set(path, check.name, { ...results[path][check.name], state: 'failed', detail: error.message, finishedAt: now() });
+        set(path, check.name, { ...results[path][check.name], state: 'failed', detail: messageOf(error), finishedAt: now() });
         onChange();
       }
     }

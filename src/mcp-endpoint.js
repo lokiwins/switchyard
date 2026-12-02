@@ -1,7 +1,7 @@
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
-import { ActionError } from './errors.js';
+import { ActionError, messageOf } from './errors.js';
 import { readJsonBody } from './http-body.js';
 
 /*
@@ -80,7 +80,7 @@ async function answer(work) {
   try {
     return text(await work());
   } catch (error) {
-    const message = error instanceof ActionError ? error.message : `switchyard could not do that: ${error.message}`;
+    const message = error instanceof ActionError ? error.message : `switchyard could not do that: ${messageOf(error)}`;
     return { isError: true, content: [{ type: 'text', text: message }] };
   }
 }
@@ -125,7 +125,7 @@ export function createMcpEndpoint({ leadFrom, toolsFor }) {
       try {
         body = await readJsonBody(req, MAX_BODY_BYTES);
       } catch (error) {
-        return refuse(res, error.status ?? 400, error.message);
+        return refuse(res, error instanceof ActionError ? error.status : 400, messageOf(error));
       }
       const server = serverFor(toolsFor(lead));
       const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
@@ -137,7 +137,7 @@ export function createMcpEndpoint({ leadFrom, toolsFor }) {
         await server.connect(transport);
         await transport.handleRequest(req, res, body);
       } catch (error) {
-        if (!res.headersSent) refuse(res, 500, `switchyard's MCP server failed: ${error.message}`);
+        if (!res.headersSent) refuse(res, 500, `switchyard's MCP server failed: ${messageOf(error)}`);
       }
       return undefined;
     },

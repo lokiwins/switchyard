@@ -1,4 +1,4 @@
-import { ActionError } from './errors.js';
+import { ActionError, messageOf } from './errors.js';
 import { run } from './exec.js';
 
 /*
@@ -205,11 +205,11 @@ async function osascript(script, args, app, exec = run) {
   try {
     return (await exec('osascript', ['-e', script, ...args])).trim();
   } catch (error) {
-    if (NOT_AUTHORIZED.test(error.message)) {
+    if (NOT_AUTHORIZED.test(messageOf(error))) {
       throw new TerminalError(403,
         `macOS blocked switchyard from controlling ${app}. Allow it in System Settings → Privacy & Security → Automation.`);
     }
-    throw new TerminalError(502, `Could not talk to ${app}: ${error.message}`);
+    throw new TerminalError(502, `Could not talk to ${app}: ${messageOf(error)}`);
   }
 }
 

@@ -2,6 +2,7 @@ import { readdir, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { mapLimit, run } from './exec.js';
 import { log } from './log.js';
+import { messageOf } from './errors.js';
 
 const GIT_CONCURRENCY = 8;
 
@@ -110,7 +111,7 @@ export async function discoverRepos(roots) {
       const mainPath = worktrees[0]?.path ?? dir;
       repos.push({ name: basename(mainPath), mainPath, worktrees });
     } catch (error) {
-      errors.push({ source: 'git', message: error.message });
+      errors.push({ source: 'git', message: messageOf(error) });
     }
   }
   return { repos, errors };
@@ -138,7 +139,7 @@ async function getStatus(worktree) {
     const output = await run('git', ['-C', worktree.path, 'status', '--porcelain=v2', '--branch']);
     return parseStatusV2(output);
   } catch (error) {
-    return { error: error.message };
+    return { error: messageOf(error) };
   }
 }
 

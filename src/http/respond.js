@@ -3,6 +3,7 @@ import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CSP, newStyleNonce, withStyleNonce } from '../csp.js';
 import { themeBootScript } from '../theme-boot.js';
+import { codeOf } from '../errors.js';
 
 // How every answer is sent: JSON, a page or asset built from web/, the theme boot script; all with the security headers.
 
@@ -63,7 +64,7 @@ export async function sendBuilt(res, { file, page }) {
   try {
     body = await readFile(join(DIST_DIR, file));
   } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
+    if (codeOf(error) !== 'ENOENT') throw error;
     if (!page) return sendJson(res, 404, { success: false, error: 'Not found' });
     res.writeHead(503, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end("switchyard's pages aren't built yet. Run `npm run build` in the switchyard folder, then reload.\n");

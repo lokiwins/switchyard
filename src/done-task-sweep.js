@@ -1,4 +1,5 @@
 import { linkHubTasks } from './task-links.js';
+import { messageOf } from './errors.js';
 
 /*
  * With Settings › Tasks › "Delete done tasks" on, a task done or dropped for
@@ -41,7 +42,7 @@ export function createDoneTaskSweep({
         await deleteTask(task.id);
         result.deleted.push(task.id);
       } catch (error) {
-        result.errors.push(`${task.title}: ${error.message}`);
+        result.errors.push(`${task.title}: ${messageOf(error)}`);
       }
     }
     return result;

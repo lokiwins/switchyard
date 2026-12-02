@@ -1,5 +1,5 @@
 import { chmodSync, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
-import { ActionError } from './errors.js';
+import { ActionError, messageOf } from './errors.js';
 import { expandHome } from './config.js';
 import { DEFAULTS, SettingsError, parseSettings } from './settings.js';
 import { commandsFromText, commandsToText } from './check-commands.js';
@@ -117,7 +117,7 @@ export function createSettingsStore({ path }) {
     try {
       return JSON.parse(readFileSync(path, 'utf8'));
     } catch (error) {
-      throw new ActionError(500, `Could not read ${path}: ${error.message}`);
+      throw new ActionError(500, `Could not read ${path}: ${messageOf(error)}`);
     }
   }
 

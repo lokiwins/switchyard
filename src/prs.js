@@ -1,4 +1,4 @@
-import { ActionError } from './errors.js';
+import { ActionError, messageOf } from './errors.js';
 import { isCopilotLogin, requestCopilotReview } from './github.js';
 import { BACKGROUND_FACTOR, RETURN_FRESH_MS, createPrSync } from './pr-sync.js';
 import { DEFAULT_SETTINGS } from './settings.js';
@@ -271,7 +271,7 @@ export function createPrService({
     try {
       await requestCopilotReview(ref, settings.github.copilotReviewer);
     } catch (error) {
-      throw new ActionError(502, error.message);
+      throw new ActionError(502, messageOf(error));
     }
     await prSync.refreshPr(ref);
     return { requested: true, ...ref };

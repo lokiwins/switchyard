@@ -1,4 +1,4 @@
-import { ActionError } from './errors.js';
+import { ActionError, messageOf } from './errors.js';
 import { run } from './exec.js';
 
 /*
@@ -74,7 +74,7 @@ export function createCleanupService({ stateService, git = runGit }) {
       await gitIn(repo.mainPath, ['branch', '-D', worktree.branch]);
       return { removed: worktree.path, deletedBranch: worktree.branch };
     } catch (error) {
-      return { removed: worktree.path, deletedBranch: null, branchError: error.message };
+      return { removed: worktree.path, deletedBranch: null, branchError: messageOf(error) };
     }
   }
 

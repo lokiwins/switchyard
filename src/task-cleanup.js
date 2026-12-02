@@ -1,4 +1,4 @@
-import { ActionError } from './errors.js';
+import { ActionError, messageOf } from './errors.js';
 import { run } from './exec.js';
 import { attachedSessionIds, taskWorktrees } from './task-links.js';
 import { log } from './log.js';
@@ -74,7 +74,7 @@ export function createTaskCleanup({
         await endSession({ sessionId: session.sessionId });
         ended.push(session.sessionId);
       } catch (error) {
-        errors.push(`Could not end a session: ${error.message}`);
+        errors.push(`Could not end a session: ${messageOf(error)}`);
       }
     }
     return { ended, errors };
@@ -133,7 +133,7 @@ export function createTaskCleanup({
         if (outcome.removed) result.removed.push(outcome.removed);
         if (outcome.choice) result.choices.push(outcome.choice);
       } catch (error) {
-        result.errors.push(`Could not remove ${worktree.path}: ${error.message}`);
+        result.errors.push(`Could not remove ${worktree.path}: ${messageOf(error)}`);
       }
     }
 
@@ -163,7 +163,7 @@ export function createTaskCleanup({
       // You chose to delete it with its uncommitted changes; that takes --force.
       await gitIn(choice.mainPath, ['worktree', 'remove', '--force', path]);
     } catch (error) {
-      throw new ActionError(409, `git refused to remove it: ${error.message}`);
+      throw new ActionError(409, `git refused to remove it: ${messageOf(error)}`);
     }
     choices.delete(path);
     return { removed: path };

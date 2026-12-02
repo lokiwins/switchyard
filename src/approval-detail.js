@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { extname, isAbsolute } from 'node:path';
 import { diffLines } from './diff.js';
+import { codeOf } from './errors.js';
 
 /*
  * What a waiting permission prompt would do, in full, for reviewing it before
@@ -19,7 +20,7 @@ export async function readTextFile(path, { statFile = stat, read = readFile } = 
   try {
     info = await statFile(path);
   } catch (error) {
-    if (error.code === 'ENOENT') return { exists: false, text: '' };
+    if (codeOf(error) === 'ENOENT') return { exists: false, text: '' };
     return { exists: true, text: null, reason: "the file can't be read" };
   }
   if (!info.isFile()) return { exists: true, text: null, reason: "it isn't a regular file" };

@@ -1,6 +1,7 @@
 import { MODE_IDS, THEME_IDS } from '../shared/themes.ts';
 import { TERMINAL_IDS } from '../shared/terminal-themes.ts';
 import { DEFAULT_PR_REVIEW_INSTRUCTIONS, unknownPlaceholders } from '../shared/pr-review.ts';
+import { messageOf } from './errors.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -265,7 +266,7 @@ function compilePatterns(patterns, path) {
     try {
       return new RegExp(source, 'i');
     } catch (error) {
-      return fail(`${path}[${i}]`, `is not a valid regular expression: ${error.message}`);
+      return fail(`${path}[${i}]`, `is not a valid regular expression: ${messageOf(error)}`);
     }
   });
 }

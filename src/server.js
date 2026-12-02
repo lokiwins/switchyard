@@ -48,6 +48,7 @@ import { createTmux, ownSocket } from './tmux.js';
 import { agentsPayload } from './http/payloads.js';
 import { HOST, createHandler } from './http/handler.js';
 import { log } from './log.js';
+import { messageOf } from './errors.js';
 
 // How often to re-read Claude Code's settings for whether the approvals hook is installed.
 const HOOK_CHECK_MS = 10_000;
@@ -76,7 +77,7 @@ function loadConfigOrExit() {
   try {
     return loadConfig();
   } catch (error) {
-    process.stderr.write(`switchyard: ${error.message}\n`);
+    process.stderr.write(`switchyard: ${messageOf(error)}\n`);
     process.exit(1);
   }
 }

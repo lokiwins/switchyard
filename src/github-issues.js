@@ -1,4 +1,4 @@
-import { ActionError } from './errors.js';
+import { ActionError, messageOf } from './errors.js';
 import { createSwrCache } from './cache.js';
 import { gh as sharedGh } from './gh.js';
 
@@ -80,8 +80,8 @@ export function createGithubIssues({ runGh = sharedGh, now = Date.now, issueRepo
     try {
       return await cache.get('assigned', TTL_MS, fetchAssigned, { force });
     } catch (error) {
-      if (error.status === 409) return { connected: false, tasks: [] };
-      return { connected: true, tasks: [], error: error.message };
+      if (error instanceof ActionError && error.status === 409) return { connected: false, tasks: [] };
+      return { connected: true, tasks: [], error: messageOf(error) };
     }
   }
 
