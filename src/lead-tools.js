@@ -1,7 +1,8 @@
 import { ActionError } from './errors.js';
 import { taskWorktrees } from './task-links.js';
 import { gitReport as readGitReport } from './worker-report.js';
-import { WAIT, waitForChange } from './worker-wait.js';
+import { mergeWorkerBranch } from './worker-merge.js';
+import { WAIT, checksOf, waitForChange } from './worker-wait.js';
 import { log } from './log.js';
 
 export { WAIT };
@@ -12,7 +13,8 @@ export { WAIT };
  * subtask of the lead's task, started like any task (its own worktree,
  * branched from the lead's branch, and session); list its workers; see one
  * worker's work in detail; wait for a worker's state to move (see
- * worker-wait.js); message a worker; and end a worker's session.
+ * worker-wait.js); run its checks; merge its branch into the lead's (see
+ * worker-merge.js); message a worker; and end a worker's session.
  * Prompts a worker shows stay on the dashboard for you; the lead never
  * answers them, nor types over them.
  */
@@ -80,10 +82,11 @@ const sessionDetail = (s) => ({
 // What the lead needs of a check: its name and outcome; the output is on the dashboard.
 const checkSummary = ({ name, state, outOfDate }) => ({ name, state, outOfDate });
 
-const worktreeView = ({ repo, worktree }) => ({
+const worktreeView = ({ repo, worktree }, checks = {}) => ({
   repo: repo.name,
   branch: worktree.branch,
   path: worktree.path,
+  checks: (checks[worktree.path] ?? []).map(checkSummary),
   sessions: (worktree.agents?.live ?? []).map((s) => ({
     sessionId: s.sessionId, status: s.status, needsYou: s.needsYou, stuck: isStuck(s), contextHigh: Boolean(s.contextHigh),
   })),
@@ -97,18 +100,31 @@ function nextStuckAt(sessions, now = Date.now()) {
 
 /**
  * @param {{ taskHub: { list, create, remove }, hubStarter: { start }, getRepos: () => Promise<object[]>,
- *   watchChanges?: (listener: () => void) => () => void,
+ *   watchChanges?: (listener: () => void) => () => void, mergeBranch?: typeof mergeWorkerBranch,
+ *   startChecks?: ((body: { path: string, name?: string }) => Promise<{ checks: { name: string, state: string }[] }>) | null,
  *   actions?: { replyToSession, endSession } | null, checkResults?: (opts: { repos }) => Promise<object>,
  *   gitReport?: (args: { path, base }) => Promise<object>, reviewStatus?: ((review, liveSessions) => Promise<{ state, summary, startedAt }>) | null }} deps
  *   `reviewStatus` gives a review's state and the reviewer's verdict (see review.js); `watchChanges(listener)` calls
- *   `listener` whenever a worker's state may have changed, until the function it returns is called.
+ *   `listener` whenever a worker's state may have changed, until the function it returns is called; `startChecks` runs
+ *   Settings › Checks in a worktree (see checks.js).
  */
 export function createLeadTools({
   taskHub, hubStarter, getRepos, actions = null, checkResults = async () => ({}), gitReport = readGitReport, reviewStatus = null,
-  watchChanges = () => () => {},
+  watchChanges = () => () => {}, mergeBranch = mergeWorkerBranch, startChecks = null,
 }) {
   // Each lead's waits open now (see waitForWorkers).
   const openWaits = new Map();
+  // What each lead was last told of each worker, { state, checks }, so a wait answers at once for a change it hasn't seen.
+  /** @type {Map<string, Map<string, { state: string, checks: string }>>} */
+  const seenBy = new Map();
+
+  /** Note what the lead has just been told of these workers. */
+  function remember(leadId, workers) {
+    const seen = seenBy.get(leadId) ?? new Map();
+    for (const w of workers) seen.set(w.id, { state: w.state, checks: checksOf(w) });
+    seenBy.set(leadId, seen);
+    return workers;
+  }
   // Each lead's starts, one after another, so starts asked for at once can't all pass the limit.
   const queues = new Map();
   function oneAtATime(leadId, work) {
@@ -224,19 +240,20 @@ export function createLeadTools({
     const tasks = await taskHub.list();
     const lead = checkLead(tasks, leadId);
     const repos = await getRepos();
+    const checks = await checkResults({ repos });
     const own = tasks.filter((t) => t.parentId === lead.id).map((task) => ({ task, worktrees: workerWorktrees(task, repos) }));
     const workers = own.map(({ task, worktrees }) => ({
       id: task.id,
       title: task.title,
       state: workerState(task, worktrees.map(({ worktree }) => worktree.agents ?? {})),
       closedAs: task.closedAs,
-      worktrees: worktrees.map(worktreeView),
+      worktrees: worktrees.map((w) => worktreeView(w, checks)),
     }));
     const open = own.filter(({ task }) => !task.closedAs);
     return { workers, nextStuckAt: nextStuckAt(liveSessionsOf(open.flatMap(({ worktrees }) => worktrees))) };
   }
 
-  const listWorkers = async (leadId) => (await readWorkers(leadId)).workers;
+  const listWorkers = async (leadId) => remember(leadId, (await readWorkers(leadId)).workers);
 
   /**
    * Answer when one of the lead's workers changes state, or when the time runs out; a few waits per lead at once.
@@ -250,12 +267,75 @@ export function createLeadTools({
     openWaits.set(leadId, open + 1);
     try {
       const timeoutMs = Math.min(timeoutSeconds, WAIT.maxSeconds) * 1000;
-      return await waitForChange({ read: () => readWorkers(leadId), watchChanges, known, timeoutMs, signal });
+      const seen = seenBy.get(leadId);
+      // What the lead says it saw, else what it was last told, else as the worker is now.
+      const baselineFor = (w) => ({
+        state: known[w.id] ?? seen?.get(w.id)?.state ?? w.state,
+        checks: seen?.get(w.id)?.checks ?? checksOf(w),
+      });
+      const result = await waitForChange({ read: () => readWorkers(leadId), watchChanges, baselineFor, timeoutMs, signal });
+      remember(leadId, result.workers);
+      return result;
     } finally {
       const left = (openWaits.get(leadId) ?? 1) - 1;
       if (left > 0) openWaits.set(leadId, left);
       else openWaits.delete(leadId);
     }
+  }
+
+  /** The worker's worktree to act on: its only one, or the one in the repo named; refused when it has none. */
+  function oneWorktree(worker, worktrees, named) {
+    if (worktrees.length === 0) throw new ActionError(409, `${worker.id} has no worktree yet`);
+    const chosen = named ? worktrees.filter(({ repo }) => repo.name === named) : worktrees;
+    if (chosen.length === 0) throw new ActionError(404, `${worker.id} has no worktree in ${named}; it has one in ${worktrees.map(({ repo }) => repo.name).join(', ')}`);
+    if (chosen.length > 1) throw new ActionError(400, `${worker.id} works in ${chosen.map(({ repo }) => repo.name).join(', ')}; name the repo`);
+    return chosen[0];
+  }
+
+  /** Merge the worker's branch into the lead's branch in that repo, in the lead's worktree; nothing is left half done (see worker-merge.js). */
+  async function mergeWorker(leadId, { id, repo: named }) {
+    const { lead, worker, repos, worktrees } = await findWorker(leadId, id);
+    const { repo, worktree } = oneWorktree(worker, worktrees, named);
+    const own = taskWorktrees(lead, repos).find((w) => w.repo.mainPath === repo.mainPath);
+    if (!own) throw new ActionError(409, `Your task has no worktree in ${repo.name} to merge into`);
+    const result = await mergeBranch({
+      leadPath: own.worktree.path, workerPath: worktree.path, workerBranch: worktree.branch, message: `Merge ${worker.id}: ${worker.title}`,
+    });
+    return { id: worker.id, repo: repo.name, from: worktree.branch, into: own.worktree.branch, ...result };
+  }
+
+  /**
+   * Note the checks just started as running, as the lead was told, so a wait answers when they finish, however quick they are.
+   * @param {string} leadId
+   * @param {string} id
+   * @param {string} path
+   * @param {{ name: string, state: string }[]} checks
+   */
+  async function rememberStarted(leadId, id, path, checks) {
+    const { workers } = await readWorkers(leadId);
+    const states = new Map(checks.map((c) => [c.name, c.state]));
+    const told = workers.filter((w) => w.id === id).map((w) => ({
+      ...w,
+      worktrees: w.worktrees.map((t) => (t.path !== path ? t : {
+        // In the order they're shown in, so only the states differ.
+        ...t,
+        checks: [
+          ...t.checks.map((c) => (states.has(c.name) ? { ...c, state: states.get(c.name), outOfDate: false } : c)),
+          ...checks.filter((c) => !t.checks.some((shown) => shown.name === c.name)).map((c) => ({ ...c, outOfDate: false })),
+        ],
+      })),
+    }));
+    remember(leadId, told);
+  }
+
+  /** Run Settings › Checks in the worker's worktree, one by name or all; the results come with worker_status and wait_for_workers. */
+  async function runChecks(leadId, { id, name, repo: named }) {
+    if (!startChecks) throw new ActionError(501, 'Checks are not set up');
+    const { worker, worktrees } = await findWorker(leadId, id);
+    const { repo, worktree } = oneWorktree(worker, worktrees, named);
+    const started = await startChecks(name === undefined ? { path: worktree.path } : { path: worktree.path, name });
+    await rememberStarted(leadId, worker.id, worktree.path, started.checks);
+    return { id: worker.id, repo: repo.name, path: worktree.path, started: started.checks.map(({ name: check, state }) => ({ name: check, state })) };
   }
 
   return {
@@ -267,6 +347,9 @@ export function createLeadTools({
       workerStatus: (args) => workerStatus(leadId, args),
       messageWorker: (args) => messageWorker(leadId, args),
       endWorker: (args) => endWorker(leadId, args),
+      // Merges run one at a time per lead, with its starts: one worktree, one git at a time.
+      mergeWorker: (args) => oneAtATime(leadId, () => mergeWorker(leadId, args)),
+      runChecks: (args) => runChecks(leadId, args),
     }),
   };
 }

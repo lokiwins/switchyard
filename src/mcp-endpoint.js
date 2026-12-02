@@ -59,16 +59,35 @@ const WORKER_STATUS = {
 const WAIT_FOR_WORKERS = {
   title: 'Wait for workers',
   annotations: READ_ONLY,
-  description: 'Wait until one of your workers changes state, instead of calling list_workers again and again. Answers with your workers '
-    + `as list_workers gives them, the ids that changed, and whether the time ran out (timedOut). Pass the states you last saw as known `
-    + '(id to state, from list_workers or the last wait) so a change since then answers at once rather than being missed. '
+  description: 'Wait until one of your workers changes state or its checks finish, instead of calling list_workers again and again. Answers with your workers '
+    + 'as list_workers gives them, the ids that changed, and whether the time ran out (timedOut). Anything that changed since switchyard last told you '
+    + '(by list_workers, run_checks or a wait) answers at once, so nothing is missed between calls. '
     + `States: ${WORKER_STATES}.`,
   inputSchema: z.object({
     known: z.record(z.string().regex(/^sy-[a-z0-9]{6}$/), z.string().max(40)).optional()
-      .describe('The states you last saw, by worker id; leave out to wait for a change from now'),
+      .describe('The states you last saw, by worker id, if not from switchyard; usually left out'),
     timeoutSeconds: z.number().positive().max(WAIT.maxSeconds).optional()
       .describe(`How long to wait at most, in seconds (default ${WAIT.defaultSeconds}, at most ${WAIT.maxSeconds})`),
   }),
+};
+
+const WORKER_REPO = z.string().max(500).optional().describe('The repository, by name; needed only when the worker works in more than one');
+
+const MERGE_WORKER = {
+  title: 'Merge a worker',
+  description: 'Merge a worker\'s branch into your branch, in your worktree in that repository, with a merge commit naming the worker. '
+    + 'Both worktrees must have everything committed (ask the worker to commit first). If the branches conflict, nothing is merged: '
+    + 'you get the files that conflict, to hand back to the worker (have it merge your branch into its own and resolve them), then merge again. '
+    + 'Use worker_status first to see its commits and check results.',
+  inputSchema: z.object({ id: WORKER_ID, repo: WORKER_REPO }),
+};
+
+const RUN_CHECKS = {
+  title: 'Run checks',
+  description: 'Run the repository\'s checks (its tests, lint and so on, as the user set them in Settings › Checks) in a worker\'s worktree: '
+    + 'one by name, or all of them in turn. Returns once they start; the results show in worker_status and list_workers, '
+    + 'and wait_for_workers answers when they finish.',
+  inputSchema: z.object({ id: WORKER_ID, name: z.string().max(100).optional().describe('The check to run; leave out for all'), repo: WORKER_REPO }),
 };
 
 const MESSAGE_WORKER = {
@@ -116,6 +135,8 @@ const TOOLS = [
   { name: 'wait_for_workers', spec: WAIT_FOR_WORKERS, run: (tools, args, signal) => tools.waitForWorkers(args, { signal }) },
   { name: 'message_worker', spec: MESSAGE_WORKER, run: (tools, args) => tools.messageWorker(args) },
   { name: 'end_worker', spec: END_WORKER, run: (tools, args) => tools.endWorker(args) },
+  { name: 'merge_worker', spec: MERGE_WORKER, run: (tools, args) => tools.mergeWorker(args) },
+  { name: 'run_checks', spec: RUN_CHECKS, run: (tools, args) => tools.runChecks(args) },
 ];
 
 function serverFor(tools, signal) {
@@ -131,7 +152,7 @@ function refuse(res, status, error) {
 
 /**
  * @param {{ leadFrom: (authorization?: string) => Promise<string|null>,
- *   toolsFor: (leadId: string) => { startWorker, listWorkers, workerStatus, waitForWorkers, messageWorker, endWorker } }} deps
+ *   toolsFor: (leadId: string) => { startWorker, listWorkers, workerStatus, waitForWorkers, messageWorker, endWorker, mergeWorker, runChecks } }} deps
  *   `toolsFor(lead)` gives the lead's tools (see lead-tools.js), each resolving to what the lead is told.
  */
 export function createMcpEndpoint({ leadFrom, toolsFor }) {

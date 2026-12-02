@@ -21,6 +21,8 @@ const endpoint = createMcpEndpoint({
     workerStatus: async (args) => { calls.push({ lead, status: args }); return { id: args.id, state: 'idle' }; },
     messageWorker: async (args) => { calls.push({ lead, message: args }); return { sent: true }; },
     endWorker: async (args) => { calls.push({ lead, end: args }); return { ended: ['abc'] }; },
+    mergeWorker: async (args) => { calls.push({ lead, merge: args }); return { merged: true }; },
+    runChecks: async (args) => { calls.push({ lead, checks: args }); return { started: [] }; },
     waitForWorkers: (args, { signal }) => {
       calls.push({ lead, wait: args });
       if (args.timeoutSeconds !== HELD) return Promise.resolve({ workers: [], changed: [], timedOut: true });
@@ -56,8 +58,8 @@ test('it answers MCP: initialize, then the lead\'s tools', async () => {
   assert.equal(init.status, 200);
   assert.equal(init.body.result.serverInfo.name, 'switchyard');
   const { body } = await rpc('tools/list');
-  assert.deepEqual(body.result.tools.map((t) => t.name).sort(), ['end_worker', 'list_workers', 'message_worker', 'start_worker', 'wait_for_workers', 'worker_status']);
-  for (const name of ['worker_status', 'message_worker', 'end_worker']) {
+  assert.deepEqual(body.result.tools.map((t) => t.name).sort(), ['end_worker', 'list_workers', 'merge_worker', 'message_worker', 'run_checks', 'start_worker', 'wait_for_workers', 'worker_status']);
+  for (const name of ['worker_status', 'message_worker', 'end_worker', 'merge_worker', 'run_checks']) {
     assert.ok(body.result.tools.find((t) => t.name === name).inputSchema.required.includes('id'), name);
   }
   assert.match(body.result.tools.find((t) => t.name === 'list_workers').description, /idle, needs you, stuck/);
@@ -161,4 +163,11 @@ test('a client that goes away mid-wait ends the wait', async () => {
   await call;
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(waitAborted, true);
+});
+
+test('merge_worker and run_checks pass the worker\'s id, and the repo or check named', async () => {
+  await rpc('tools/call', { name: 'merge_worker', arguments: { id: 'sy-wrk001', repo: 'web' } });
+  assert.deepEqual(calls.at(-1), { lead: 'sy-lead01', merge: { id: 'sy-wrk001', repo: 'web' } });
+  await rpc('tools/call', { name: 'run_checks', arguments: { id: 'sy-wrk001', name: 'lint' } });
+  assert.deepEqual(calls.at(-1), { lead: 'sy-lead01', checks: { id: 'sy-wrk001', name: 'lint' } });
 });

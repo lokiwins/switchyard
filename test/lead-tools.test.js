@@ -38,10 +38,14 @@ function setup({
   const reports = [];
   const gitReport = async (args) => { reports.push(args); return { base: args.base, commits: [], changes: null, uncommitted: [] }; };
   const reviewStatus = async (review, live) => ({ ...review, live: live.some((s) => s.sessionId === review.sessionId), state: 'reviewing', summary: null });
+  const merges = [];
+  const mergeBranch = async (args) => { merges.push(args); return { merged: true, commit: 'abc1234', changes: { files: 1, insertions: 2, deletions: 0 } }; };
+  const checkStarts = [];
+  const startChecks = async (body) => { checkStarts.push(body); return { path: body.path, repoName: 'shop', checks: [{ name: body.name ?? 'test', state: 'running' }] }; };
   const tools = createLeadTools({
-    taskHub, hubStarter, getRepos: async () => repos, actions, checkResults: async () => checks, gitReport, reviewStatus,
+    taskHub, hubStarter, getRepos: async () => repos, actions, checkResults: async () => checks, gitReport, reviewStatus, mergeBranch, startChecks,
   });
-  return { tools, taskHub, starts, startOptions, acted, reports };
+  return { tools, taskHub, starts, startOptions, acted, reports, merges, checkStarts };
 }
 
 test('start_worker adds a subtask under the lead\'s task and starts it in the lead\'s repo', async () => {
@@ -102,7 +106,10 @@ test('list_workers gives each of the lead\'s subtasks, with its worktree and wha
   assert.deepEqual(await tools.forLead(LEAD).listWorkers(), [
     {
       id: 'sy-wrk001', title: 'Tests', state: 'needs you', closedAs: null,
-      worktrees: [{ repo: 'shop', branch: 'sy-wrk001-tests', path: '/code/shop-tests', sessions: [{ sessionId: 'abc', status: 'idle', needsYou: true, stuck: false, contextHigh: false }] }],
+      worktrees: [{
+        repo: 'shop', branch: 'sy-wrk001-tests', path: '/code/shop-tests', checks: [],
+        sessions: [{ sessionId: 'abc', status: 'idle', needsYou: true, stuck: false, contextHigh: false }],
+      }],
     },
     { id: 'sy-wrk002', title: 'Docs', state: 'done', closedAs: 'done', worktrees: [] },
   ]);
@@ -234,4 +241,78 @@ test('a worker whose session counts as stuck says so, for the lead to nudge or e
   const [listed] = await tools.forLead(LEAD).listWorkers();
   assert.equal(listed.state, 'stuck');
   assert.deepEqual(listed.worktrees[0].sessions, [{ sessionId: 'abc', status: 'busy', needsYou: false, stuck: true, contextHigh: true }]);
+});
+
+const workerTasks = [hubTask(LEAD), hubTask('sy-wrk001', { parentId: LEAD, title: 'Docs' })];
+const workerRepos = (leadWorktree = true) => [repo('shop', [
+  ...(leadWorktree ? [worktree('/code/shop-lead', `${LEAD}-build`)] : []),
+  worktree('/code/shop-docs', 'sy-wrk001-docs'),
+])];
+
+test('merge_worker merges the worker\'s branch into the lead\'s, in the lead\'s worktree in that repo', async () => {
+  const { tools, merges } = setup({ tasks: workerTasks, repos: workerRepos() });
+  const result = await tools.forLead(LEAD).mergeWorker({ id: 'sy-wrk001' });
+  assert.deepEqual(merges, [{ leadPath: '/code/shop-lead', workerPath: '/code/shop-docs', workerBranch: 'sy-wrk001-docs', message: 'Merge sy-wrk001: Docs' }]);
+  assert.deepEqual(result, {
+    id: 'sy-wrk001', repo: 'shop', from: 'sy-wrk001-docs', into: `${LEAD}-build`, merged: true, commit: 'abc1234', changes: { files: 1, insertions: 2, deletions: 0 },
+  });
+});
+
+test('merge_worker needs a branch of the lead\'s to merge into, and a worktree of the worker\'s to merge from', async () => {
+  const noLead = setup({ tasks: workerTasks, repos: workerRepos(false) });
+  await assert.rejects(noLead.tools.forLead(LEAD).mergeWorker({ id: 'sy-wrk001' }), (error) => error.status === 409 && /no worktree in shop/.test(error.message));
+  const notStarted = setup({ tasks: workerTasks, repos: [repo('shop', [worktree('/code/shop-lead', `${LEAD}-build`)])] });
+  await assert.rejects(notStarted.tools.forLead(LEAD).mergeWorker({ id: 'sy-wrk001' }), (error) => error.status === 409 && /no worktree yet/.test(error.message));
+  assert.deepEqual([...noLead.merges, ...notStarted.merges], []);
+});
+
+test('merge_worker only merges the lead\'s own workers', async () => {
+  const { tools, merges } = setup({ tasks: [...workerTasks, hubTask('sy-else01', { parentId: 'sy-else00' }), hubTask('sy-else00')], repos: workerRepos() });
+  await assert.rejects(tools.forLead(LEAD).mergeWorker({ id: 'sy-else01' }), (error) => error.status === 404);
+  assert.deepEqual(merges, []);
+});
+
+test('a worker in two repos: merge_worker asks which, and merges the one named', async () => {
+  const repos = [
+    repo('shop', [worktree('/code/shop-lead', `${LEAD}-build`), worktree('/code/shop-docs', 'sy-wrk001-docs')]),
+    repo('web', [worktree('/code/web-lead', `${LEAD}-build`), worktree('/code/web-docs', 'sy-wrk001-docs')]),
+  ];
+  const { tools, merges } = setup({ tasks: workerTasks, repos });
+  await assert.rejects(tools.forLead(LEAD).mergeWorker({ id: 'sy-wrk001' }), (error) => error.status === 400 && /shop, web/.test(error.message));
+  await tools.forLead(LEAD).mergeWorker({ id: 'sy-wrk001', repo: 'web' });
+  assert.equal(merges[0].leadPath, '/code/web-lead');
+});
+
+test('merges for one lead run one after another, so two can\'t touch its worktree at once', async () => {
+  const { tools } = setup({ tasks: workerTasks, repos: workerRepos() });
+  let running = 0;
+  let most = 0;
+  const lead = createLeadTools({
+    taskHub: createTaskHub({ file: memoryFile({ tasks: workerTasks }) }), hubStarter: { start: async () => ({}) }, getRepos: async () => workerRepos(),
+    mergeBranch: async () => {
+      running += 1;
+      most = Math.max(most, running);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      running -= 1;
+      return { merged: true, commit: 'x', changes: null };
+    },
+  }).forLead(LEAD);
+  await Promise.all([lead.mergeWorker({ id: 'sy-wrk001' }), lead.mergeWorker({ id: 'sy-wrk001' })]);
+  assert.equal(most, 1);
+  assert.ok(tools);
+});
+
+test('run_checks starts the repo\'s checks in the worker\'s worktree: one by name, or all', async () => {
+  const { tools, checkStarts } = setup({ tasks: workerTasks, repos: workerRepos() });
+  const result = await tools.forLead(LEAD).runChecks({ id: 'sy-wrk001', name: 'lint' });
+  await tools.forLead(LEAD).runChecks({ id: 'sy-wrk001' });
+  assert.deepEqual(checkStarts, [{ path: '/code/shop-docs', name: 'lint' }, { path: '/code/shop-docs' }]);
+  assert.deepEqual(result, { id: 'sy-wrk001', repo: 'shop', path: '/code/shop-docs', started: [{ name: 'lint', state: 'running' }] });
+});
+
+test('list_workers shows each worktree\'s check results, for a lead deciding whether to merge', async () => {
+  const checks = { '/code/shop-docs': [{ name: 'test', state: 'failed', outOfDate: false, output: 'long output' }] };
+  const { tools } = setup({ tasks: workerTasks, repos: workerRepos(), checks });
+  const [worker] = await tools.forLead(LEAD).listWorkers();
+  assert.deepEqual(worker.worktrees[0].checks, [{ name: 'test', state: 'failed', outOfDate: false }]);
 });

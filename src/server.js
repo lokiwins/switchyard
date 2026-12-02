@@ -255,6 +255,7 @@ async function main() {
     taskHub, hubStarter, getRepos: freshRepos, actions, checkResults: (options) => checks.results(options), reviewStatus: reviews.status,
     // Every change the Agents page hears of, a waiting lead hears too (see worker-wait.js).
     watchChanges: (listener) => agentFeed.watch(listener),
+    startChecks: (body) => checks.start(body),
   });
   const mcpEndpoint = createMcpEndpoint({ leadFrom: leadAccess.leadFrom, toolsFor: leadTools.forLead });
   const taskSources = createTaskSources({
@@ -281,6 +282,8 @@ async function main() {
     settings: () => config.settings.checks,
     getState: () => stateService.getSessions({ force: true }),
     changeMark: (path) => statusTracker.changeMark(path),
+    // A check starting or finishing is news to a lead waiting on its workers (see worker-wait.js).
+    onChange: () => agentFeed.changed(),
   });
   const sessionGraphs = createSessionGraphs({ claudeDir: config.claudeDir, home: homedir() });
   const services = {

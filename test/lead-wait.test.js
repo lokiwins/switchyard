@@ -140,3 +140,51 @@ test('a lead whose task closes mid-wait gets the refusal, not a hang', async () 
   changed();
   await assert.rejects(waiting, (error) => error.status === 409);
 });
+
+test('a worker\'s checks finishing wakes it too, though its state is the same', async () => {
+  const taskHub = createTaskHub({ file: memoryFile({ tasks: [hubTask(LEAD), hubTask(WORKER, { parentId: LEAD, title: 'Tests' })] }) });
+  let checks = { '/code/shop-tests': [{ name: 'test', state: 'running', outOfDate: false }] };
+  const listeners = new Set();
+  const tools = createLeadTools({
+    taskHub, hubStarter: { start: async () => ({}) }, getRepos: async () => shop(), checkResults: async () => checks,
+    watchChanges: (listener) => { listeners.add(listener); return () => listeners.delete(listener); },
+  });
+  const waiting = tools.forLead(LEAD).waitForWorkers({ known: { [WORKER]: 'working' } });
+  await tick();
+  checks = { '/code/shop-tests': [{ name: 'test', state: 'passed', outOfDate: false }] };
+  listeners.forEach((listener) => listener());
+  const result = await waiting;
+  assert.deepEqual(result.changed, [WORKER]);
+  assert.equal(result.workers[0].state, 'working');
+  assert.deepEqual(result.workers[0].worktrees[0].checks, [{ name: 'test', state: 'passed', outOfDate: false }]);
+});
+
+test('a change since the lead last looked answers at once, even without known: switchyard remembers what it told the lead', async () => {
+  const { lead, board } = setup();
+  assert.equal((await lead.listWorkers())[0].state, 'working');
+  board.repos = shop([session({ status: 'idle' })]);
+  const result = await lead.waitForWorkers({ timeoutSeconds: 5 });
+  assert.equal(result.timedOut, false);
+  assert.deepEqual(result.changed, [WORKER]);
+  // Now the lead has seen idle: the next wait waits.
+  const next = await lead.waitForWorkers({ timeoutSeconds: 0.05 });
+  assert.equal(next.timedOut, true);
+});
+
+test('checks that finish before the lead gets round to waiting still answer the wait at once', async () => {
+  const taskHub = createTaskHub({ file: memoryFile({ tasks: [hubTask(LEAD), hubTask(WORKER, { parentId: LEAD, title: 'Tests' })] }) });
+  let checks = {};
+  const tools = createLeadTools({
+    taskHub, hubStarter: { start: async () => ({}) }, getRepos: async () => shop(), checkResults: async () => checks,
+    startChecks: async ({ path }) => {
+      // A quick check: done before run_checks has even answered.
+      checks = { [path]: [{ name: 'test', state: 'passed', outOfDate: false }] };
+      return { path, checks: [{ name: 'test', state: 'running' }] };
+    },
+  });
+  const lead = tools.forLead(LEAD);
+  await lead.runChecks({ id: WORKER });
+  const result = await lead.waitForWorkers({ timeoutSeconds: 5 });
+  assert.equal(result.timedOut, false);
+  assert.deepEqual(result.workers[0].worktrees[0].checks, [{ name: 'test', state: 'passed', outOfDate: false }]);
+});
