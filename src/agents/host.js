@@ -88,7 +88,8 @@ export function createHostDetector({ listTmuxPanes = async () => new Map(), proc
       // Pids no longer running are forgotten, since the system reuses them.
       known = new Map(pids.flatMap((pid) => {
         if (known.has(pid)) return [[pid, known.get(pid)]];
-        return table.has(pid) ? [[pid, processFacts(pid, table)]] : [];
+        // The process table is read whenever a pid is new, which every pid reaching here is.
+        return table?.has(pid) ? [[pid, processFacts(pid, table)]] : [];
       }));
       return new Map(pids.map((pid) => [pid, known.has(pid) ? hostFor(known.get(pid), panes) : null]));
     } catch (error) {

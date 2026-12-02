@@ -103,11 +103,17 @@ export function createPrReviews({
   const git = (cwd, args) => run('git', ['-C', cwd, ...args], { env: { ...process.env, ...gitEnv }, timeout: 120_000 });
 
   // The reviews, by "owner/name#number": { repo, number, path, sessionId, startedAt, headSha }. Read once, then kept here.
+  /** @type {Record<string, any> | null} */
   let reviews = null;
   let saving = Promise.resolve();
+  /** @returns {Promise<Record<string, any>>} */
   const load = async () => {
-    reviews ??= (await file.read()).reviews ?? {};
-    return reviews;
+    if (reviews === null) {
+      const read = (await file.read()).reviews ?? {};
+      // Another load, or a save, may have set them meanwhile; theirs is newer.
+      reviews ??= read;
+    }
+    return /** @type {Record<string, any>} */ (reviews);
   };
   const save = (next) => {
     reviews = next;
@@ -290,6 +296,7 @@ export function createPrReviews({
 
     /** Discard the reviews of PRs that were merged or closed; a PR GitHub can't tell about is left for next time. */
     async sweep() {
+      /** @type {{ removed: string[], errors: string[] }} */
       const result = { removed: [], errors: [] };
       for (const key of Object.keys(await load())) {
         await oneAtATime(key, async () => {

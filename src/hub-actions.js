@@ -8,6 +8,8 @@
 /**
  * After a task's work was put away: every view afresh, and the worktree list
  * found again only when a worktree went (it means a git call per repo).
+ * @param {{ stateService }} services
+ * @param {{ removed?: string[] }} [cleanup]
  */
 async function workPutAway({ stateService }, { removed = [] } = {}) {
   if (removed.length > 0) await stateService.rediscover();
@@ -26,6 +28,7 @@ async function forgetFiles(taskFiles, id) {
 
 /** Put away each task's work (see task-cleanup.js) and its lead and worker files, as one summary of what happened. */
 async function putAwayAll({ taskCleanup, taskFiles = [] }, tasks) {
+  /** @type {import('./task-cleanup.js').CleanupSummary} */
   const all = { ended: [], hidden: 0, removed: [], choices: [], errors: [] };
   for (const task of tasks) {
     const filesError = await forgetFiles(taskFiles, task.id);

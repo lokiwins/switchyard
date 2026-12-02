@@ -52,8 +52,8 @@ function parseLead(body, task) {
 
 /**
  * @param {{ taskHub: { list }, newTask: { startTask }, rediscover?: () => Promise<unknown>,
- *   getRepos?: () => Promise<object[]>, writeLeadConfig?: (taskId: string) => Promise<{ mcpConfig: string, settings: string }>,
- *   prepareWorker?: (taskId: string) => Promise<{ permissionMode?: string, settings?: string }> }} deps
+ *   getRepos?: () => Promise<object[]>, writeLeadConfig?: ((taskId: string) => Promise<{ mcpConfig: string, settings: string }>) | null,
+ *   prepareWorker?: ((taskId: string) => Promise<{ permissionMode?: string, settings?: string }>) | null }} deps
  *   `getRepos()` gives the repos and their worktrees, to find a parent's branch; `writeLeadConfig(id)` writes
  *   the files a lead starts with and gives their paths, { mcpConfig, settings } (see lead-access.js);
  *   `prepareWorker(id)` gives how a worker starts, { permissionMode?, settings? } (see worker-launch.js).
@@ -76,7 +76,8 @@ export function createHubStarter({
       // A subtask started in its parent's repo begins from the parent's branch, so its work can be merged back there.
       const base = task.parentId ? parentBranch(tasks, task, await getRepos(), body.repo) : null;
       const prompt = promptForHubTask(task, { lead });
-      const options = lead ? await writeLeadConfig(task.id) : worker && prepareWorker ? await prepareWorker(task.id) : {};
+      if (lead && !writeLeadConfig) throw new Error('Starting a lead needs writeLeadConfig, for the files it starts with');
+      const options = lead && writeLeadConfig ? await writeLeadConfig(task.id) : worker && prepareWorker ? await prepareWorker(task.id) : {};
       const started = await newTask.startTask({
         repo: body.repo,
         branch: branchForHubTask(task),

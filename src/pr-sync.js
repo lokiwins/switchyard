@@ -51,14 +51,18 @@ export function createPrSync({
   now = Date.now,
   onUpdate = () => {},
 }) {
+  /** @type {Record<'authored' | 'direct' | 'team', Record<string, any>[] | null>} */
   const lists = { authored: null, direct: null, team: null };
   const listFetchedAt = { authored: 0, direct: 0, team: 0 };
+  /** @type {Map<string, { item: Record<string, any>, pr: Record<string, any> | null, error: string | null, fetchedAt: number }>} */
   const entries = new Map(); // key -> { item, pr, error, fetchedAt }
   const errors = new Map(); // source -> message
   let syncedAt = 0;
+  /** @type {Promise<void> | null} */
   let loading = null;
   let ticking = false;
   // A tick asked for while one runs, run after it (so a return to the page isn't lost).
+  /** @type {{ factor: number, freshWithin: number } | null} */
   let queued = null;
 
   function tracked() {

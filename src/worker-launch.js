@@ -16,7 +16,7 @@ const WORKERS_DIR = 'workers';
 const CLAUDE_DEFAULT = 'claude';
 
 /**
- * @param {{ dir: string, withHooks?: (settings: object) => object }} deps `dir` is switchyard's own folder (see
+ * @param {{ dir: string, withHooks?: ((settings: object) => object) | null }} deps `dir` is switchyard's own folder (see
  *   json-store.js); `withHooks` adds the session event hooks (see session-events.js), so every worker gets a file.
  */
 export function createWorkerLaunch({ dir, withHooks = null }) {

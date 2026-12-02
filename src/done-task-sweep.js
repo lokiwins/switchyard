@@ -16,6 +16,7 @@ const isMergedDone = (task) => task.work.some((w) => w.pr?.state === 'MERGED');
 export function createDoneTaskSweep({
   taskHub, getSessions, settings, deleteTask, now = Date.now,
 }) {
+  /** @type {ReturnType<typeof sweep> | null} */
   let running = null;
 
   /** When the task was done, or null while it's open; notes a merged one's first sighting. */
@@ -29,6 +30,7 @@ export function createDoneTaskSweep({
 
   async function sweep() {
     const { autoDeleteDone, deleteDoneAfterMs } = settings();
+    /** @type {{ deleted: string[], errors: string[] }} */
     const result = { deleted: [], errors: [] };
     if (!autoDeleteDone) return result;
     const [tasks, sessions] = await Promise.all([taskHub.list(), getSessions()]);

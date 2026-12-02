@@ -63,9 +63,12 @@ export function createGraphBuilder({ cwd: knownCwd = null, home, claudeDir }) {
   let tick = 0;
   let compactedAt = -1;
   let compactions = 0;
+  /** @type {string | null} */
   let title = null;
+  /** @type {GraphNode | null} */
   let lastCompaction = null;
   const spineCount = { prompt: 0, compaction: 0 };
+  /** @type {number | null} */
   let context = null;
   // Tool calls in the main conversation still waiting on their result: id → the node the result belongs to.
   const pendingResults = new Map();

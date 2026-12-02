@@ -294,3 +294,14 @@ test('changing a status drops the cached ticket list, so the picker sees it', as
   await tools.tasks();
   assert.equal(calls.tasks, 2);
 });
+
+test('a ClickUp client that fails before it even asks is reported as that failure, not as a confusing ReferenceError', async () => {
+  const clickupFor = () => ({
+    user: async () => ({ id: 7, username: 'dev' }),
+    workspaces: async () => [{ id: '901', name: 'Acme' }],
+    assignedTasks: () => { throw new TypeError('ClickUp client is broken'); },
+  });
+  const service = createTaskTools({ store: memoryStore(), clickupFor });
+  await service.connect({ tool: 'clickup', token: TOKEN });
+  await assert.rejects(service.tasks(), { name: 'TypeError', message: 'ClickUp client is broken' });
+});

@@ -3,6 +3,12 @@ import { run } from './exec.js';
 import { attachedSessionIds, taskWorktrees } from './task-links.js';
 import { log } from './log.js';
 
+/**
+ * What putting a task's work away did: the sessions ended, how many came off the lists, the worktrees removed,
+ * those left waiting for Keep or Delete, and what went wrong.
+ * @typedef {{ ended: string[], hidden: number, removed: string[], choices: object[], errors: string[] }} CleanupSummary
+ */
+
 /*
  * When a task is marked done or dropped, or deleted, its work is put away:
  * Claude sessions still running in it are ended (as End ▾ does), its ended
@@ -107,6 +113,7 @@ export function createTaskCleanup({
 
   /** End `worktrees`' sessions, and ones saved on the task (`attached`); list them off; remove or ask about each worktree. */
   async function putAwayIn(task, state, worktrees, attached) {
+    /** @type {CleanupSummary} */
     const result = { ended: [], hidden: 0, removed: [], choices: [], errors: [] };
     const paths = new Set(worktrees.map(({ worktree }) => worktree.path));
 

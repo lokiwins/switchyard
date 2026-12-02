@@ -41,7 +41,7 @@ export function isHumanPrompt(entry) {
   if (entry.type !== 'user' || entry.isMeta || entry.isSidechain || entry.isCompactSummary) return false;
   if (entry.origin && entry.origin.kind !== 'human') return false;
   const text = promptText(entry.message?.content);
-  return Boolean(text) && !text.startsWith('<') && !text.startsWith(INTERRUPT_PREFIX);
+  return typeof text === 'string' && text !== '' && !text.startsWith('<') && !text.startsWith(INTERRUPT_PREFIX);
 }
 
 function isConversational(entry) {

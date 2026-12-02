@@ -55,6 +55,7 @@ export function withEventHooks(settings, port) {
  */
 export function createSessionSettings({ dir, port }) {
   const path = join(dir, 'session.settings.json');
+  /** @type {Promise<string> | null} */
   let written = null;
   return {
     withHooks: (settings) => withEventHooks(settings, port),

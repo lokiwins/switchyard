@@ -21,6 +21,7 @@ const GATHER_MS = 50;
  *   onError?: (error: unknown) => void }} [options]
  */
 export function watchFolder(dir, onChange, { watchDir = watch, gatherMs = GATHER_MS, onError = () => {} } = {}) {
+  /** @type {ReturnType<typeof setTimeout> | null} */
   let timer = null;
   const changed = () => {
     if (timer) return;
@@ -38,7 +39,7 @@ export function watchFolder(dir, onChange, { watchDir = watch, gatherMs = GATHER
     return () => {};
   }
   return () => {
-    clearTimeout(timer);
+    if (timer) clearTimeout(timer);
     watcher.close();
   };
 }

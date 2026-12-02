@@ -71,6 +71,7 @@ export async function streamPrs(req, res, services) {
   const { prService, capabilities } = services;
   res.writeHead(200, SSE_HEADERS);
   // Skip a page identical to the last one sent (e.g. the initial send racing the first update).
+  /** @type {string | null} */
   let lastSent = null;
   const send = async (page) => {
     const { generatedAt, ...content } = page;
@@ -104,6 +105,7 @@ export async function streamTerminal(req, res, url, { liveTerminals }) {
   const site = req.headers['sec-fetch-site'];
   if (site !== undefined && site !== 'same-origin') return sendJson(res, 403, { success: false, error: 'Cross-origin request refused' });
   const event = (name, data) => { if (!res.writableEnded) res.write(`event: ${name}\ndata: ${data}\n\n`); };
+  /** @type {(() => void) | null} */
   let close = null;
   let closed = false;
   req.on('close', () => {
@@ -127,7 +129,7 @@ export async function streamTerminal(req, res, url, { liveTerminals }) {
         res.end();
       },
     });
-    if (closed) close();
+    if (closed) close?.();
   } catch (error) {
     if (error instanceof ActionError) return sendActionError(res, error);
     throw error;

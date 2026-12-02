@@ -16,7 +16,7 @@ const clockTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit',
 const pausedError = (until) => new Error(`GitHub's rate limit: switchyard tries again at ${clockTime(until)}`);
 
 /** A gh runner that holds back while GitHub has asked to slow down, and logs each call in `usage` (see gh-usage.js). */
-export function createGh({ exec = (args) => run('gh', args), now = Date.now, usage = null } = {}) {
+export function createGh({ exec = (args) => run('gh', args), now = Date.now, usage = /** @type {{ record: (args: string[], call: { startedAt: number, ms: number, outcome: string }) => void } | null} */ (null) } = {}) {
   let pausedUntil = 0;
   let pauseMs = 0;
   const paused = () => now() < pausedUntil;

@@ -11,7 +11,7 @@ export function createLiveConfig(config, { env = process.env } = {}) {
   let roots = config.roots;
   let current = config.settings;
   const listeners = [];
-  const settings = /** @type {typeof import('./settings.js').DEFAULT_SETTINGS} */ (Object.fromEntries(Object.keys(current).map((name) => [name, null])));
+  const settings = /** @type {typeof import('./settings.js').DEFAULT_SETTINGS} */ (/** @type {unknown} */ (Object.fromEntries(Object.keys(current).map((name) => [name, null]))));
   for (const name of Object.keys(settings)) Object.defineProperty(settings, name, { get: () => current[name], enumerable: true });
 
   return {

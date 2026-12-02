@@ -109,7 +109,7 @@ export function createActionService({
   // Settings › Agents › Most agents running at once (see agent-limit.js): checked before resuming or starting one.
   limit = { check: async () => {} },
   // The settings file a new session starts with: switchyard's session event hooks (see session-events.js).
-  defaultSettings = async () => null,
+  defaultSettings = async () => /** @type {string | null} */ (null),
 }) {
   // The tmux server a session's pane is on: switchyard's own, or the default one for your own tmux sessions.
   const serverOf = (host) => tmux.at(host?.socket ?? null);
@@ -393,7 +393,7 @@ export function createActionService({
     const deadline = Date.now() + textFieldWaitMs;
     for (;;) {
       const prompt = parseScreenPrompt(await screen.read());
-      if (prompt?.question === question && prompt.options.some(matches)) return true;
+      if (prompt && prompt.question === question && prompt.options.some(matches)) return true;
       if (Date.now() >= deadline) return false;
       await delay(SCREEN_POLL_MS);
     }

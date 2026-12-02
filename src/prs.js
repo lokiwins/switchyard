@@ -109,11 +109,13 @@ function prFromEntry(item, entry) {
  * each PR awaiting your review shows its own, and Review only where its repo is cloned here.
  */
 export function createPrService({
-  getLocalIndex, settings = DEFAULT_SETTINGS, sync = null, now = Date.now, agentReviews = null,
+  getLocalIndex, settings = DEFAULT_SETTINGS, sync = /** @type {ReturnType<typeof createPrSync> | null} */ (null), now = Date.now,
+  agentReviews = /** @type {(() => Promise<{ statusOf: (key: string) => Record<string, any> | null, canReview: (repo: string) => boolean }>) | null} */ (null),
 }) {
   const listeners = new Set();
   let lastTouched = 0;
   let lastActive = 0;
+  /** @type {ReturnType<typeof setInterval> | null} */
   let timer = null;
   const prSync = sync ?? createPrSync({ settings, onUpdate: () => notify() });
 
@@ -165,6 +167,7 @@ export function createPrService({
 
   // One build at a time: changes during a build (a busy session sends many) make one more, so the last page sent is
   // never older than the last change.
+  /** @type {Promise<void> | null} */
   let building = null;
   let changedAgain = false;
   function notify() {
@@ -244,7 +247,7 @@ export function createPrService({
   }
 
   function stop() {
-    clearInterval(timer);
+    if (timer) clearInterval(timer);
     timer = null;
   }
 

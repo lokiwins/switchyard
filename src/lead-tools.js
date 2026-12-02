@@ -87,8 +87,8 @@ const worktreeView = ({ repo, worktree }) => ({
 
 /**
  * @param {{ taskHub: { list, create, remove }, hubStarter: { start }, getRepos: () => Promise<object[]>,
- *   actions?: { replyToSession, endSession }, checkResults?: (opts: { repos }) => Promise<object>,
- *   gitReport?: (args: { path, base }) => Promise<object>, reviewStatus?: (review, liveSessions) => Promise<{ state, summary, startedAt }> }} deps
+ *   actions?: { replyToSession, endSession } | null, checkResults?: (opts: { repos }) => Promise<object>,
+ *   gitReport?: (args: { path, base }) => Promise<object>, reviewStatus?: ((review, liveSessions) => Promise<{ state, summary, startedAt }>) | null }} deps
  *   `reviewStatus` gives a review's state and the reviewer's verdict (see review.js).
  */
 export function createLeadTools({
@@ -182,11 +182,17 @@ export function createLeadTools({
   }
 
   /** Type a message into the worker's session, as Reply does; never over a prompt, which is the user's to answer. */
+  /** The session actions a lead's tools message and end workers with. */
+  function sessionActions() {
+    if (!actions) throw new Error('A lead\'s tools need the session actions to message or end a worker');
+    return actions;
+  }
+
   async function messageWorker(leadId, { id, text }) {
     const { worker, worktrees } = await findWorker(leadId, id);
     const [session] = runningSessions(worker, worktrees);
     if (session.needsYou) throw new ActionError(409, `${worker.id} is waiting on the user (a question or permission prompt); message it once they've answered`);
-    const sent = await actions.replyToSession({ sessionId: session.sessionId, text });
+    const sent = await sessionActions().replyToSession({ sessionId: session.sessionId, text });
     return { sent: true, sessionId: session.sessionId, queued: Boolean(sent?.queued) };
   }
 
@@ -194,7 +200,7 @@ export function createLeadTools({
   async function endWorker(leadId, { id }) {
     const { worker, worktrees } = await findWorker(leadId, id);
     const live = runningSessions(worker, worktrees);
-    for (const session of live) await actions.endSession({ sessionId: session.sessionId });
+    for (const session of live) await sessionActions().endSession({ sessionId: session.sessionId });
     return { ended: live.map((s) => s.sessionId), kept: worktrees.map(({ worktree }) => worktree.path) };
   }
 

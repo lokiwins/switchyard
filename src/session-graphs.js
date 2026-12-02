@@ -43,7 +43,7 @@ function createTail(file) {
       // Split on bytes, so a character split across reads is joined before decoding.
       const text = carry + buffer.subarray(0, bytesRead).toString('latin1');
       const lines = text.split('\n');
-      carry = lines.pop();
+      carry = lines.pop() ?? '';
       return lines.filter(Boolean).map((l) => parseLine(Buffer.from(l, 'latin1').toString('utf8'))).filter(Boolean);
     } finally {
       await handle.close();
@@ -70,7 +70,7 @@ export function createSessionGraphs({ claudeDir, home, pollMs = POLL_MS }) {
     if (!SESSION_ID.test(sessionId ?? '')) throw new ActionError(400, 'Not a session id');
     const dirs = await readdir(projectsDir, { withFileTypes: true }).catch(() => []);
     for (const dir of dirs.filter((d) => d.isDirectory())) {
-      const names = await readdir(join(projectsDir, dir.name)).catch(() => []);
+      const names = await readdir(join(projectsDir, dir.name)).catch(() => /** @type {string[]} */ ([]));
       if (names.includes(`${sessionId}.jsonl`)) return { dir: join(projectsDir, dir.name), file: join(projectsDir, dir.name, `${sessionId}.jsonl`) };
     }
     throw new ActionError(404, 'No transcript for that session');
@@ -124,6 +124,7 @@ export function createSessionGraphs({ claudeDir, home, pollMs = POLL_MS }) {
   }
 
   function startWatching(sessionId) {
+    /** @type {{ subscribers: Set<(graph: object) => void>, timer: ReturnType<typeof setInterval> | null, ready: ReturnType<typeof createReader> }} */
     const watched = { subscribers: new Set(), timer: null, ready: createReader(sessionId) };
     readers.set(sessionId, watched);
     watched.ready.catch(() => readers.delete(sessionId));
