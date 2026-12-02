@@ -16,7 +16,11 @@ import type { StartResult } from './pending-tasks';
 interface Opened { window?: string; host?: string }
 type ToolsChange = { tools: TaskTool[] };
 
+/** A PR review agent started: a re-review covers the commits `since` the last one (see src/pr-review.js). */
+interface ReviewStarted { sessionId: string; window: string; path: string; since: string | null; rewritten: boolean }
+
 interface ActionResults {
+  '/api/prs/review': ReviewStarted;
   '/api/settings/save': SettingsView;
   '/api/terminal/focus': FocusResult;
   '/api/terminal/show-sessions': { precision: string };

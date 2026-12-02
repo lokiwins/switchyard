@@ -33,6 +33,10 @@ export interface AgentReview {
   session: LiveSession | null;
   /** The PR has commits the review didn't see. */
   outdated: boolean;
+  /** A re-review: the commit the review before it looked at; it covers the commits since. */
+  since?: string | null;
+  /** The PR's history was rewritten since the review before, so this one covers all of it. */
+  rewritten?: boolean;
 }
 
 export interface Pr {

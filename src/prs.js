@@ -141,7 +141,7 @@ export function createPrService({
         local: local.get(`${pr.repo}#${pr.headRefName}`) ?? null,
       };
     };
-    // A PR awaiting your review: its review agent's status, outdated once the PR has a newer head than it reviewed.
+    // A PR awaiting your review, or one of yours: its review agent's status, outdated once the PR has a newer head than it reviewed.
     const withAgentReview = (pr) => {
       const review = reviews?.statusOf(`${pr.repo}#${pr.number}`) ?? null;
       return {
@@ -155,7 +155,7 @@ export function createPrService({
     return {
       generatedAt: now(),
       syncedAt: snap.syncedAt,
-      authored: sortByStage(snap.authored.map(enrich)),
+      authored: sortByStage(snap.authored.map((item) => withAgentReview(enrich(item)))),
       reviewRequested: sortByStage(snap.direct.filter((item) => !authoredKeys.has(key(item))).map((item) => withAgentReview(enrich(item)))),
       teamReviewRequested: snap.team
         .filter((item) => !detailedKeys.has(key(item)))

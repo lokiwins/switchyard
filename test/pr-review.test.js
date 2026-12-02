@@ -115,7 +115,7 @@ test('Review checks the PR out in its own worktree at its head, and starts a rea
   const { reviews, main, head, typed, tracked, dir } = setup();
   const started = await reviews.start({ repo: 'acme/shop', number: 7 });
   const path = `${main}-review-7`;
-  assert.deepEqual(started, { sessionId: SESSION, window: 'review-shop-7', path });
+  assert.deepEqual(started, { sessionId: SESSION, window: 'review-shop-7', path, since: null, rewritten: false });
   assert.equal(git(path, 'rev-parse', 'HEAD'), head);
   assert.ok(existsSync(join(path, 'totals.js')));
   assert.match(git(path, 'rev-parse', '--verify', 'origin/main'), /^[0-9a-f]{40}$/, 'the base is fetched to compare with');
@@ -376,4 +376,71 @@ test('Discard removes the checkout of a repo that\'s no longer in your folders',
   listed.repo = false;
   assert.deepEqual(await reviews.discard({ repo: 'acme/shop', number: 7 }), { removed: `${main}-review-7` });
   assert.ok(isGone(main, `${main}-review-7`));
+});
+
+/** A new commit on the PR's branch, pushed to its head; or, with `rewrite`, a head that drops what was reviewed. */
+function pushToPr(root, { rewrite = false } = {}) {
+  const work = join(root, 'work');
+  git(work, 'checkout', '-q', 'fix-totals');
+  if (rewrite) git(work, 'reset', '-q', '--hard', 'main');
+  writeFileSync(join(work, 'totals.js'), `export const round = (n) => Math.floor(n + 0.5); // ${rewrite ? 'rewritten' : 'fixed'}\n`);
+  git(work, 'add', '.');
+  git(work, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', rewrite ? 'start over' : 'handle negatives');
+  git(join(root, 'origin.git'), 'fetch', '-q', '--force', work, '+fix-totals:refs/pull/7/head');
+  return git(work, 'rev-parse', 'HEAD');
+}
+
+const LAST_REPORT = '**Blockers:** `totals.js:1` rounds negatives the wrong way.\n**Verdict:** Request Changes';
+const instructionsOf = (dir) => readFileSync(join(dir, 'pr-reviews', 'acme__shop-7.md'), 'utf8');
+const promptOf = (typed) => JSON.parse(typed.filter(([kind]) => kind === 'type').at(-1)[2]).prompt;
+
+test('Review again after new commits reviews only those commits, checking what the last review raised', async () => {
+  const { reviews, root, dir, head, typed, tick } = setup({ summaries: { [SESSION]: LAST_REPORT } });
+  await reviews.start({ repo: 'acme/shop', number: 7 });
+  tick(3 * 60_000);
+  const newHead = pushToPr(root);
+
+  const again = await reviews.start({ repo: 'acme/shop', number: 7 });
+  assert.equal(again.since, head);
+  const instructions = instructionsOf(dir);
+  assert.match(instructions, /### Since the last review/);
+  assert.ok(instructions.includes(`git log ${head}..HEAD`) && instructions.includes(`git diff ${head}..HEAD`), 'only the new commits');
+  const previous = join(dir, 'pr-reviews', 'acme__shop-7.previous.md');
+  assert.ok(instructions.includes(previous), 'where the last report is');
+  assert.equal(readFileSync(previous, 'utf8'), `${LAST_REPORT}\n`);
+  assert.match(promptOf(typed), /^Re-review the new commits on pull request acme\/shop#7 since \w{7}/);
+  const status = (await reviews.forPage()).statusOf('acme/shop#7');
+  assert.equal(status.since, head);
+  assert.equal(status.headSha, newHead);
+  assert.equal(status.rewritten, false);
+});
+
+test("a PR whose history was rewritten since the last review is reviewed in full, and says why", async () => {
+  const { reviews, root, dir, typed, tick } = setup({ summaries: { [SESSION]: LAST_REPORT } });
+  await reviews.start({ repo: 'acme/shop', number: 7 });
+  tick(3 * 60_000);
+  pushToPr(root, { rewrite: true });
+
+  const again = await reviews.start({ repo: 'acme/shop', number: 7 });
+  assert.equal(again.since, null);
+  assert.equal(again.rewritten, true);
+  assert.doesNotMatch(instructionsOf(dir), /Since the last review/);
+  assert.match(promptOf(typed), /^Review pull request/);
+  assert.equal((await reviews.forPage()).statusOf('acme/shop#7').rewritten, true);
+});
+
+test('Review again with no new commits, or after a review that gave no report, reviews it all again', async () => {
+  const same = setup({ summaries: { [SESSION]: LAST_REPORT } });
+  await same.reviews.start({ repo: 'acme/shop', number: 7 });
+  same.tick(3 * 60_000);
+  const again = await same.reviews.start({ repo: 'acme/shop', number: 7 });
+  assert.equal(again.since, null);
+  assert.equal(again.rewritten, false);
+  assert.doesNotMatch(instructionsOf(same.dir), /Since the last review/);
+
+  const silent = setup();
+  await silent.reviews.start({ repo: 'acme/shop', number: 7 });
+  silent.tick(3 * 60_000);
+  pushToPr(silent.root);
+  assert.equal((await silent.reviews.start({ repo: 'acme/shop', number: 7 })).since, null, 'nothing reviewed before, so nothing to build on');
 });
