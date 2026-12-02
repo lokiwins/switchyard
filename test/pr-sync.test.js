@@ -351,3 +351,46 @@ test('the header badges read the sync alone: never the local worktrees or review
   assert.equal(badges.reviewRequested.length, 1, 'a PR of yours that also asks your review counts once, as yours');
   assert.equal(service.pace(), BACKGROUND_FACTOR);
 });
+
+test('PRs read straight from your repos join the lists the search gives, so one the search hasn\'t indexed yet still shows', async () => {
+  const { github } = fakeGithub({ authored: [item(1)], details: { 1: pr(1, settled), 7: pr(7, settled) } });
+  let asked = 0;
+  const sync = createPrSync({
+    ...github,
+    repoLists: async () => { asked += 1; return { authored: [{ ...item(1), updatedAt: 'new' }], direct: [item(7)] }; },
+  });
+  await sync.refreshAll();
+  const snap = sync.snapshot();
+  assert.equal(asked, 1);
+  assert.deepEqual(snap.authored.map((i) => i.number), [1], 'one PR in both is listed once');
+  assert.equal(snap.authored[0].updatedAt, 'new', 'the copy updated latest wins');
+  assert.deepEqual(snap.direct.map((i) => i.number), [7]);
+  assert.ok(snap.entries.has('acme/app#7'), 'and its details are fetched');
+});
+
+test('when reading the repos fails, the search\'s lists still show and the failure is reported', async () => {
+  const { github } = fakeGithub({ authored: [item(1)], details: { 1: pr(1, settled) } });
+  const sync = createPrSync({ ...github, repoLists: async () => { throw new Error('HTTP 502'); } });
+  await sync.refreshAll();
+  const snap = sync.snapshot();
+  assert.deepEqual(snap.authored.map((i) => i.number), [1]);
+  assert.match(snap.errors.map((e) => e.message).join(), /repos: HTTP 502/);
+});
+
+test('the repos are read on their own, slower pace, and what they gave stays in the lists between reads', async () => {
+  const { github } = fakeGithub({ authored: [], details: { 7: pr(7, settled) } });
+  const c = clock();
+  let asked = 0;
+  const sync = createPrSync({ ...github, now: c.now, repoLists: async () => { asked += 1; return { authored: [], direct: [item(7)] }; } });
+  await sync.ensureLoaded();
+  assert.equal(asked, 1);
+  c.advance(PACE.searchMs);
+  await sync.tick();
+  assert.equal(asked, 1, 'a search that is due does not read the repos again');
+  assert.deepEqual(sync.snapshot().direct.map((i) => i.number), [7], 'the last read still counts');
+  c.advance(PACE.repoReadMs - PACE.searchMs);
+  await sync.tick();
+  assert.equal(asked, 2);
+  await sync.refreshAll();
+  assert.equal(asked, 3, 'Refresh reads them too');
+});
