@@ -27,7 +27,8 @@ import { ActionError } from '../errors.js';
  * @typedef {{ id: string, label: string, command: string, takesLaunchOptions?: boolean,
  *   launchCommand: (prompt?: string, options?: object) => string, resumeCommand: (id: string) => string,
  *   liveSessions: () => Promise<object[]>, latestSession: (cwd: string) => Promise<object|null>,
- *   recentSessions: (cwd: string, options?: object) => Promise<object[]>, endedSessions: (options: object) => Promise<object[]> }} AgentProvider
+ *   recentSessions: (cwd: string, options?: { limit?: number, exclude?: Set<string> }) => Promise<object[]>,
+ *   endedSessions: (options: { since: number, liveSessionIds: Set<string> }) => Promise<object[]> }} AgentProvider
  */
 
 const ID = /^[a-z][a-z0-9-]{0,31}$/;
