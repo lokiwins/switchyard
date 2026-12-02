@@ -108,10 +108,10 @@ describe('Review on a PR awaiting your review', () => {
     expect(screen.queryByRole('button', { name: /Review again/ })).toBeNull();
   });
 
-  it('says when the PR has new commits since, and Review again reviews it afresh', async () => {
+  it('says when the PR has new commits since; with no report to build on, Review again reviews it afresh', async () => {
     const fetchMock = stubFetch();
-    card({ ...PR, agentReview: review({ outdated: true }) });
-    fireEvent.click(screen.getByRole('button', { name: '✗ Request changes ▾' }));
+    card({ ...PR, agentReview: review({ outdated: true, state: 'no verdict', summary: null }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Review: no verdict ▾' }));
     expect(screen.getByText(/new commits since/i)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Review again/ }));
     await waitFor(() => expect(lastPost(fetchMock)).toEqual({ url: '/api/prs/review', body: { repo: 'acme/storefront', number: 42 } }));
@@ -124,5 +124,47 @@ describe('Review on a PR awaiting your review', () => {
     expect(screen.getByText(/\/code\/storefront-review-42/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Discard/ }));
     await waitFor(() => expect(lastPost(fetchMock)).toEqual({ url: '/api/prs/review/discard', body: { repo: 'acme/storefront', number: 42 } }));
+  });
+});
+
+describe('Re-reviewing after new commits', () => {
+  const openMenu = () => fireEvent.click(screen.getByRole('button', { name: /Request changes/ }));
+
+  it('once the PR has new commits since a review that reported, it offers to review just those', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ success: true, data: { sessionId: 's', window: 'w', path: '/p', since: 'abc1234def', rewritten: false } })));
+    vi.stubGlobal('fetch', fetchMock);
+    card({ ...PR, agentReview: review({ outdated: true }) });
+    openMenu();
+    const item = screen.getByRole('button', { name: 'Review new commits' });
+    expect(item.getAttribute('title')).toMatch(/only the commits since the last review/i);
+    fireEvent.click(item);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(lastPost(fetchMock)).toEqual({ url: '/api/prs/review', body: { repo: 'acme/storefront', number: 42 } });
+  });
+
+  it('with nothing new, it reviews it all again', () => {
+    stubFetch();
+    card({ ...PR, agentReview: review({ outdated: false }) });
+    openMenu();
+    expect(screen.getByRole('button', { name: 'Review again' })).toBeTruthy();
+  });
+
+  it('says what a review covered: the commits since the one before, or all of it when the history was rewritten', () => {
+    stubFetch();
+    card({ ...PR, agentReview: review({ since: 'abc1234def567' }) });
+    openMenu();
+    expect(screen.getByText('This review covers the commits since abc1234.')).toBeTruthy();
+    cleanup();
+    card({ ...PR, agentReview: review({ rewritten: true }) });
+    openMenu();
+    expect(screen.getByText("The PR's history was rewritten since the review before, so this one covers all of it.")).toBeTruthy();
+  });
+});
+
+describe('Review on your own PR', () => {
+  it('is offered as on any PR whose repo is cloned here', () => {
+    stubFetch();
+    card({ ...PR, author: 'me' } as Pr);
+    expect(screen.getByRole('button', { name: 'Review' })).toBeTruthy();
   });
 });

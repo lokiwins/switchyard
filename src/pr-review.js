@@ -80,9 +80,29 @@ export function prFacts(ref, pr) {
   };
 }
 
-function reviewPrompt(ref, title, file) {
+/** @param {{ repo: string, number: number }} ref @param {string} title @param {string} file @param {string | null} [since] */
+function reviewPrompt(ref, title, file, since = null) {
   const shortTitle = title.length > MAX_PROMPT_TITLE ? `${title.slice(0, MAX_PROMPT_TITLE - 1)}…` : title;
-  return `Review pull request ${keyOf(ref)} (${shortTitle}), checked out in this folder. Your instructions are in ${file}: read that file first and follow it. Don't change any files or post anything to GitHub.`;
+  const what = since
+    ? `Re-review the new commits on pull request ${keyOf(ref)} since ${since.slice(0, 7)} (${shortTitle})`
+    : `Review pull request ${keyOf(ref)} (${shortTitle})`;
+  return `${what}, checked out in this folder. Your instructions are in ${file}: read that file first and follow it. Don't change any files or post anything to GitHub.`;
+}
+
+/**
+ * What a re-review is told on top of the instructions: review only the commits since the last review, and check
+ * what that review raised against them. The last report is in `previousFile`, beside the instructions.
+ */
+export function sinceLastReview(since, previousFile) {
+  return [
+    '',
+    '### Since the last review',
+    `This is a re-review. The last review looked at commit ${since}, and the PR has new commits since. Review only what they change:`,
+    `\`git log ${since}..HEAD\` and \`git diff ${since}..HEAD\`, reading the code around them where you need to.`,
+    `The last review's report is in ${previousFile}. Say which of its blockers and suggestions the new commits address, which still stand,`,
+    'and what the new code itself gets wrong. Give your verdict on the PR as it stands now.',
+    '',
+  ].join('\n');
 }
 
 /**
@@ -100,6 +120,8 @@ export function createPrReviews({
   const file = createJsonFile(dir, 'pr-reviews.json');
   const settingsFile = join(dir, 'reviewer.settings.json');
   const instructionsFile = (ref) => join(dir, 'pr-reviews', `${ref.repo.replace('/', '__')}-${ref.number}.md`);
+  // The last review's report, for a re-review of the commits since it.
+  const previousFile = (ref) => join(dir, 'pr-reviews', `${ref.repo.replace('/', '__')}-${ref.number}.previous.md`);
   const git = (cwd, args) => run('git', ['-C', cwd, ...args], { env: { ...process.env, ...gitEnv }, timeout: 120_000 });
 
   // The reviews, by "owner/name#number": { repo, number, path, sessionId, startedAt, headSha }. Read once, then kept here.
@@ -190,6 +212,7 @@ export function createPrReviews({
     }
     if (repo) await git(repo.mainPath, ['update-ref', '-d', headRef(review)]).catch(() => {});
     await rm(instructionsFile(review), { force: true });
+    await rm(previousFile(review), { force: true });
   }
 
   async function discardReview(review, repos) {
@@ -221,6 +244,8 @@ export function createPrReviews({
     });
     if (pr.state && pr.state !== 'OPEN') throw new ActionError(409, `${key} is ${pr.state.toLowerCase()}`);
     if (!BRANCH.test(pr.baseRefName ?? '')) throw new ActionError(502, `GitHub gave ${key} a base branch switchyard won't pass to git`);
+    // What the last review said, read before its reviewer ends: a re-review of the new commits builds on it.
+    const lastReport = before?.summary ?? null;
     // The last reviewer, done but still open: ended, so the checkout isn't moved under it.
     if (before?.session) {
       await endSession({ sessionId: before.session.sessionId }).catch((error) => {
@@ -232,15 +257,25 @@ export function createPrReviews({
       throw error instanceof ActionError ? error : new ActionError(409, `Could not check out ${key}: ${error.message}`);
     });
 
+    // New commits on top of what was reviewed are reviewed on their own, with the last report; a history
+    // rewritten since (a force-push, a rebase) leaves nothing to build on, so it's reviewed in full.
+    const moved = Boolean(saved?.headSha) && saved.headSha !== headSha;
+    const kept = moved && await git(path, ['merge-base', '--is-ancestor', saved.headSha, headSha]).then(() => true, () => false);
+    const since = kept && lastReport ? saved.headSha : null;
+    const rewritten = moved && !kept;
+
     const facts = prFacts(ref, pr);
     const instructionsPath = instructionsFile(ref);
     const sessionId = newSessionId();
     try {
-      await writePrivateFile(dirname(instructionsPath), instructionsPath, fillInstructions(instructions(), facts));
+      if (since) await writePrivateFile(dirname(instructionsPath), previousFile(ref), `${String(lastReport).trimEnd()}\n`);
+      else await rm(previousFile(ref), { force: true });
+      const told = fillInstructions(instructions(), facts) + (since ? sinceLastReview(since, previousFile(ref)) : '');
+      await writePrivateFile(dirname(instructionsPath), instructionsPath, told);
       await writePrivateFile(dir, settingsFile, `${JSON.stringify(withHooks(prReviewerSettings(dir)), null, 2)}\n`);
       // Kept before Claude starts, so a reviewer is never running that switchyard doesn't know of.
-      await save({ ...await load(), [key]: { repo: ref.repo, number: ref.number, path, mainPath: repo.mainPath, sessionId, startedAt: now(), headSha } });
-      const command = agent.launchCommand(reviewPrompt(ref, facts.title, instructionsPath), {
+      await save({ ...await load(), [key]: { repo: ref.repo, number: ref.number, path, mainPath: repo.mainPath, sessionId, startedAt: now(), headSha, since, rewritten } });
+      const command = agent.launchCommand(reviewPrompt(ref, facts.title, instructionsPath, since), {
         // Isolated: the PR's own .claude settings, hooks and CLAUDE.md, and your MCP servers, stay out of it.
         name: `PR review · ${basename(repo.mainPath)}#${ref.number}`, sessionId, permissionMode: 'manual', settings: settingsFile, isolated: true,
       });
@@ -250,7 +285,7 @@ export function createPrReviews({
       starts.track({ path, place: opened.place, pane: opened.pane, command: agent.command });
       // The worktree list is cached; look again so the checkout shows with its session.
       await rediscover().catch(() => {});
-      return { sessionId, window, path };
+      return { sessionId, window, path, since, rewritten };
     } catch (error) {
       // Nothing left half done: a new checkout goes, and a review that was there before is kept as it was.
       const { [key]: _started, ...rest } = await load();

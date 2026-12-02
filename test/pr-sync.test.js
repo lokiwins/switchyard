@@ -242,14 +242,14 @@ test('coming back while a regular check is running re-checks once that one finis
   assert.deepEqual(calls.full.sort(), [1, 2]);
 });
 
-test('PRs awaiting your review carry their review agent\'s status, whether their repo is cloned here, and whether the PR moved on since', async () => {
+test('PRs awaiting your review, and your own, carry their review agent\'s status, whether their repo is cloned here, and whether the PR moved on since', async () => {
   const { github } = fakeGithub({ details: { 1: pr(1, settled), 2: pr(2, settled), 5: pr(5, settled), 3: { ...pr(3, settled), repo: 'acme/other', headRefOid: 'new' } } });
   github.lists.direct = [item(5), item(3, 'acme/other')];
   const c = clock();
   const sync = createPrSync({ ...github, now: c.now });
   const review = { state: 'changes', headSha: 'old' };
   const agentReviews = async () => ({
-    statusOf: (key) => ({ 'acme/app#5': review, 'acme/other#3': review })[key] ?? null,
+    statusOf: (key) => ({ 'acme/app#5': review, 'acme/other#3': review, 'acme/app#1': { ...review, state: 'approve' } })[key] ?? null,
     canReview: (repo) => repo === 'acme/app',
   });
   const service = createPrService({ getLocalIndex: async () => new Map(), sync, now: c.now, agentReviews });
@@ -258,7 +258,10 @@ test('PRs awaiting your review carry their review agent\'s status, whether their
   const [five, three] = [5, 3].map((n) => page.reviewRequested.find((p) => p.number === n));
   assert.deepEqual([five.number, five.canAgentReview, five.agentReview.state, five.agentReview.outdated], [5, true, 'changes', false]);
   assert.deepEqual([three.number, three.canAgentReview, three.agentReview.outdated], [3, false, true]);
-  assert.ok(page.authored.every((p) => p.agentReview === undefined), 'your own PRs have no Review');
+  // Your own PRs can be reviewed too: a second opinion before asking for review, and again after fixes.
+  const mine = page.authored.find((p) => p.number === 1);
+  assert.deepEqual([mine.canAgentReview, mine.agentReview.state], [true, 'approve']);
+  assert.ok(page.authored.every((p) => p.canAgentReview !== undefined), 'every one of your PRs offers Review');
 });
 
 test('a failure to read the reviews is an error on the page, not a broken page', async () => {
