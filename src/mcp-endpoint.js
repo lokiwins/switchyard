@@ -104,6 +104,18 @@ const END_WORKER = {
   inputSchema: z.object({ id: WORKER_ID }),
 };
 
+const ANSWER_WORKER = {
+  title: 'Answer a worker\'s permission prompt',
+  description: 'Allow or deny the permission prompt a worker waits on: list_workers and worker_status show it as `asks` '
+    + '(the tool and what it would do). Only when `asks.leadMayAnswer` is true: Settings › Workers may leave them to the user. '
+    + 'The user can answer it too, on the dashboard; whichever answers first counts. A question in its session is the user\'s.',
+  inputSchema: z.object({
+    id: WORKER_ID,
+    allow: z.boolean().describe('true to allow it once, false to deny it'),
+    reason: z.string().max(500).optional().describe('When denying: what the worker should do instead, on one line'),
+  }),
+};
+
 /** @typedef {{ content: { type: 'text', text: string }[], isError?: boolean }} ToolAnswer */
 
 /** @returns {ToolAnswer} */
@@ -135,6 +147,7 @@ const TOOLS = [
   { name: 'wait_for_workers', spec: WAIT_FOR_WORKERS, run: (tools, args, signal) => tools.waitForWorkers(args, { signal }) },
   { name: 'message_worker', spec: MESSAGE_WORKER, run: (tools, args) => tools.messageWorker(args) },
   { name: 'end_worker', spec: END_WORKER, run: (tools, args) => tools.endWorker(args) },
+  { name: 'answer_worker', spec: ANSWER_WORKER, run: (tools, args) => tools.answerWorker(args) },
   { name: 'merge_worker', spec: MERGE_WORKER, run: (tools, args) => tools.mergeWorker(args) },
   { name: 'run_checks', spec: RUN_CHECKS, run: (tools, args) => tools.runChecks(args) },
 ];
@@ -152,7 +165,7 @@ function refuse(res, status, error) {
 
 /**
  * @param {{ leadFrom: (authorization?: string) => Promise<string|null>,
- *   toolsFor: (leadId: string) => { startWorker, listWorkers, workerStatus, waitForWorkers, messageWorker, endWorker, mergeWorker, runChecks } }} deps
+ *   toolsFor: (leadId: string) => { startWorker, listWorkers, workerStatus, waitForWorkers, messageWorker, endWorker, answerWorker, mergeWorker, runChecks } }} deps
  *   `toolsFor(lead)` gives the lead's tools (see lead-tools.js), each resolving to what the lead is told.
  */
 export function createMcpEndpoint({ leadFrom, toolsFor }) {

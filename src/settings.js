@@ -70,6 +70,9 @@ export const DEFAULTS = Object.freeze({
     permissionMode: 'claude',
     // Permission rules they may use without asking, such as "Bash(npm test)" or "Edit".
     allowedTools: Object.freeze([]),
+    // Where a worker's permission prompts that the two above don't allow go: to its lead, then you (whichever answers
+    // first), or only to you. A question in its session is always yours.
+    promptsTo: 'lead',
   }),
   // What every review agent is told (a PR's, see pr-review.js, and a task's, see review.js), with {{change.…}} filled
   // from what it reviews (see shared/review-instructions.ts). Called prReview since PRs were all it reviewed at first.
@@ -100,7 +103,7 @@ const SECTION_KEYS = {
   tasks: ['autoDeleteDone', 'deleteDoneAfterDays'],
   checks: ['commands', 'timeoutMinutes'],
   // leadWithoutAsking is no longer used (a lead uses switchyard's tools without asking), but still read, so an older file loads.
-  workers: ['permissionMode', 'allowedTools', 'leadWithoutAsking'],
+  workers: ['permissionMode', 'allowedTools', 'promptsTo', 'leadWithoutAsking'],
   prReview: ['instructions'],
   providers: ['default', ...Object.keys(DEFAULTS.providers).filter((key) => key !== 'default')],
 };
@@ -180,6 +183,8 @@ function checkCommands(value) {
 }
 // A worker's permission modes: Claude's own default, or one of Claude's that still leaves you a say (no bypassPermissions or dontAsk).
 export const WORKER_MODES = ['claude', 'manual', 'acceptEdits', 'plan', 'auto'];
+// Who a worker's permission prompts go to, past what Settings › Workers allows: its lead, then you; or only you.
+export const WORKER_PROMPTS = ['lead', 'you'];
 // A permission rule: a tool's name, maybe with what it may do in brackets, like "Bash(npm test)" or "mcp__github__get_issue".
 const TOOL_RULE = /^[A-Za-z_][A-Za-z0-9_-]*(?:\([^()\n]+\))?$/;
 const MAX_TOOL_RULE = 300;
@@ -191,7 +196,8 @@ function workerSettings(workers) {
   if (!Array.isArray(rules) || rules.length > MAX_TOOL_RULES || rules.some((rule) => typeof rule !== 'string' || rule.length > MAX_TOOL_RULE || !TOOL_RULE.test(rule))) {
     fail('workers.allowedTools', `must be a list of up to ${MAX_TOOL_RULES} permission rules such as "Edit" or "Bash(npm test)"`);
   }
-  return { permissionMode: workers.permissionMode, allowedTools: [...rules] };
+  if (!WORKER_PROMPTS.includes(workers.promptsTo)) fail('workers.promptsTo', `must be one of: ${WORKER_PROMPTS.join(', ')}`);
+  return { permissionMode: workers.permissionMode, allowedTools: [...rules], promptsTo: workers.promptsTo };
 }
 
 const MAX_INSTRUCTIONS = 20_000;

@@ -103,15 +103,26 @@ function nextStuckAt(sessions, now = Date.now()) {
  *   watchChanges?: (listener: () => void) => () => void, mergeBranch?: typeof mergeWorkerBranch,
  *   startChecks?: ((body: { path: string, name?: string }) => Promise<{ checks: { name: string, state: string }[] }>) | null,
  *   actions?: { replyToSession, endSession } | null, checkResults?: (opts: { repos }) => Promise<object>,
- *   gitReport?: (args: { path, base }) => Promise<object>, reviewStatus?: ((review, liveSessions) => Promise<{ state, summary, startedAt }>) | null }} deps
+ *   gitReport?: (args: { path, base }) => Promise<object>, reviewStatus?: ((review, liveSessions) => Promise<{ state, summary, startedAt }>) | null,
+ *   approvals?: { pending: () => { id: string, sessionId: string, toolName: string, summary: string }[], decide: (body: object) => unknown } | null,
+ *   promptsTo?: () => string }} deps
+ *   `approvals` holds the permission prompts waiting on an answer (see approvals.js), and `promptsTo()` says whether
+ *   Settings › Workers lets the lead answer its workers' ('lead') or leaves them to the user ('you');
  *   `reviewStatus` gives a review's state and the reviewer's verdict (see review.js); `watchChanges(listener)` calls
  *   `listener` whenever a worker's state may have changed, until the function it returns is called; `startChecks` runs
  *   Settings › Checks in a worktree (see checks.js).
  */
 export function createLeadTools({
   taskHub, hubStarter, getRepos, actions = null, checkResults = async () => ({}), gitReport = readGitReport, reviewStatus = null,
-  watchChanges = () => () => {}, mergeBranch = mergeWorkerBranch, startChecks = null,
+  watchChanges = () => () => {}, mergeBranch = mergeWorkerBranch, startChecks = null, approvals = null, promptsTo = () => 'lead',
 }) {
+  /** The permission prompt the worker's session waits on (see approvals.js), as the lead needs it; null when none. */
+  function asksOf(worktrees) {
+    const sessions = new Set(liveSessionsOf(worktrees).map((s) => s.sessionId));
+    const prompt = (approvals?.pending() ?? []).find((a) => sessions.has(a.sessionId));
+    return prompt ? { tool: prompt.toolName, summary: prompt.summary, leadMayAnswer: promptsTo() === 'lead' } : null;
+  }
+
   // Each lead's waits open now (see waitForWorkers).
   const openWaits = new Map();
   // What each lead was last told of each worker, { state, checks }, so a wait answers at once for a change it hasn't seen.
@@ -185,6 +196,7 @@ export function createLeadTools({
       title: worker.title,
       state: workerState(worker, worktrees.map(({ worktree }) => worktree.agents ?? {})),
       closedAs: worker.closedAs,
+      asks: asksOf(worktrees),
       worktrees: await Promise.all(worktrees.map(async ({ repo, worktree, allLive }) => ({
         repo: repo.name,
         branch: worktree.branch,
@@ -227,6 +239,19 @@ export function createLeadTools({
     return { sent: true, sessionId: session.sessionId, queued: Boolean(sent?.queued) };
   }
 
+  /** Allow or deny the permission prompt the worker waits on, if Settings › Workers lets the lead answer its workers'. */
+  async function answerWorker(leadId, { id, allow, reason }) {
+    if (promptsTo() !== 'lead' || !approvals) {
+      throw new ActionError(403, 'Settings › Workers leaves workers\' permission prompts to the user; tell them what the worker asks instead');
+    }
+    const { worker, worktrees } = await findWorker(leadId, id);
+    const sessions = new Set(liveSessionsOf(worktrees).map((s) => s.sessionId));
+    const prompt = approvals.pending().find((a) => sessions.has(a.sessionId));
+    if (!prompt) throw new ActionError(409, `${worker.id} has no permission prompt waiting; a question in its session is the user's to answer`);
+    approvals.decide({ id: prompt.id, behavior: allow ? 'allow' : 'deny', ...(!allow && reason ? { message: reason } : {}) });
+    return { id: worker.id, tool: prompt.toolName, summary: prompt.summary, answered: allow ? 'allow' : 'deny' };
+  }
+
   /** End the worker's sessions. Its worktree, branch and subtask stay, so its work can be merged; closing it is the user's call. */
   async function endWorker(leadId, { id }) {
     const { worker, worktrees } = await findWorker(leadId, id);
@@ -247,6 +272,7 @@ export function createLeadTools({
       title: task.title,
       state: workerState(task, worktrees.map(({ worktree }) => worktree.agents ?? {})),
       closedAs: task.closedAs,
+      asks: asksOf(worktrees),
       worktrees: worktrees.map((w) => worktreeView(w, checks)),
     }));
     const open = own.filter(({ task }) => !task.closedAs);
@@ -366,6 +392,7 @@ export function createLeadTools({
       workerStatus: (args) => workerStatus(leadId, args),
       messageWorker: (args) => messageWorker(leadId, args),
       endWorker: (args) => endWorker(leadId, args),
+      answerWorker: (args) => answerWorker(leadId, args),
       // Merges run one at a time per lead, with its starts: one worktree, one git at a time.
       mergeWorker: (args) => oneAtATime(leadId, () => mergeWorker(leadId, args)),
       runChecks: (args) => runChecks(leadId, args),

@@ -44,6 +44,12 @@ const WORKER_MODES = [
   { value: 'auto', label: 'Auto (Claude decides what to ask)' },
 ];
 
+// Settings › Workers › A worker's other prompts go to (see src/settings.js).
+const WORKER_PROMPTS = [
+  { value: 'lead', label: 'Its lead, then you' },
+  { value: 'you', label: 'Only you' },
+];
+
 async function fetchSettings(signal?: AbortSignal): Promise<SettingsView> {
   const view = await getJson<SettingsView & { nav?: Nav }>('/api/settings', signal);
   if (view.nav) queryClient.setQueryData(NAV_KEY, view.nav);
@@ -141,12 +147,14 @@ function Sections({ view, saved }: { view: SettingsView; saved: Fields }) {
       </Panel>
 
       <Panel id="workers-title" title="Workers">
-        <p className={cx(settingHintClass, 'my-3')}>For the workers a lead starts (Start ▾ › Start as lead on the Tasks page) and the review agents (Review on a task or a PR), set as each one starts. A review agent stays read-only in any mode: it can't edit or write files. A prompt for anything not allowed here comes to you on the dashboard; the lead never answers one.</p>
+        <p className={cx(settingHintClass, 'my-3')}>For the workers a lead starts (Start ▾ › Start as lead on the Tasks page) and the review agents (Review on a task or a PR), set as each one starts. A review agent stays read-only in any mode: it can't edit or write files. A worker&apos;s permission prompt for anything not allowed here goes where the last setting says; a question in its session is always yours.</p>
         <div className={settingRowClass}>
           <SelectSetting name="workers.permissionMode" label="Permission mode" options={WORKER_MODES}
             hint="The mode a worker or review agent starts in. Bypassing permissions isn't offered." />
           <TextSetting name="workers.allowedTools" label="Allowed without asking" rows={5}
             hint={<>Claude permission rules, one per line: a tool such as <code>Edit</code>, or what it may run, such as <code>Bash(npm test)</code>. Added to your own Claude settings&apos; rules, not instead of them.</>} />
+          <SelectSetting name="workers.promptsTo" label="A worker's other prompts go to" options={WORKER_PROMPTS}
+            hint="With the lead first, the lead can allow or deny them with answer_worker, and you can still answer on the dashboard: whichever answers first counts. Review agents' prompts always come to you." />
         </div>
       </Panel>
 

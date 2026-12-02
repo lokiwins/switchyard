@@ -57,7 +57,7 @@ test('Workers: allowed tools one per line', () => {
   expect(fields['workers.allowedTools']).toBe('Bash(npm test)\nEdit');
   expect('workers.leadWithoutAsking' in fields).toBe(false);
   const edits = editsFromFields({ ...fields, 'workers.allowedTools': ' Read \n\nBash(npm run lint)' });
-  expect(edits.workers).toStrictEqual({ permissionMode: 'acceptEdits', allowedTools: ['Read', 'Bash(npm run lint)'] });
+  expect(edits.workers).toStrictEqual({ permissionMode: 'acceptEdits', allowedTools: ['Read', 'Bash(npm run lint)'], promptsTo: 'lead' });
 });
 
 test('the appearance has its fields, and reads back as it was', () => {

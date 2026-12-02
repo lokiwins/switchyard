@@ -21,6 +21,7 @@ const endpoint = createMcpEndpoint({
     workerStatus: async (args) => { calls.push({ lead, status: args }); return { id: args.id, state: 'idle' }; },
     messageWorker: async (args) => { calls.push({ lead, message: args }); return { sent: true }; },
     endWorker: async (args) => { calls.push({ lead, end: args }); return { ended: ['abc'] }; },
+    answerWorker: async (args) => { calls.push({ lead, answer: args }); return { answered: args.allow ? 'allow' : 'deny' }; },
     mergeWorker: async (args) => { calls.push({ lead, merge: args }); return { merged: true }; },
     runChecks: async (args) => { calls.push({ lead, checks: args }); return { started: [] }; },
     waitForWorkers: (args, { signal }) => {
@@ -58,8 +59,8 @@ test('it answers MCP: initialize, then the lead\'s tools', async () => {
   assert.equal(init.status, 200);
   assert.equal(init.body.result.serverInfo.name, 'switchyard');
   const { body } = await rpc('tools/list');
-  assert.deepEqual(body.result.tools.map((t) => t.name).sort(), ['end_worker', 'list_workers', 'merge_worker', 'message_worker', 'run_checks', 'start_worker', 'wait_for_workers', 'worker_status']);
-  for (const name of ['worker_status', 'message_worker', 'end_worker', 'merge_worker', 'run_checks']) {
+  assert.deepEqual(body.result.tools.map((t) => t.name).sort(), ['answer_worker', 'end_worker', 'list_workers', 'merge_worker', 'message_worker', 'run_checks', 'start_worker', 'wait_for_workers', 'worker_status']);
+  for (const name of ['worker_status', 'message_worker', 'end_worker', 'merge_worker', 'run_checks', 'answer_worker']) {
     assert.ok(body.result.tools.find((t) => t.name === name).inputSchema.required.includes('id'), name);
   }
   assert.match(body.result.tools.find((t) => t.name === 'list_workers').description, /idle, needs you, stuck/);
@@ -127,6 +128,14 @@ test('worker_status, message_worker and end_worker pass the worker\'s id (and th
     { lead: 'sy-lead01', message: { id: 'sy-wrk001', text: 'Round half up.' } },
     { lead: 'sy-lead01', end: { id: 'sy-wrk001' } },
   ]);
+});
+
+test('answer_worker passes the worker\'s id, the answer and the reason to the lead\'s tools', async () => {
+  await rpc('tools/call', { name: 'answer_worker', arguments: { id: 'sy-wrk001', allow: false, reason: 'No new packages.' } });
+  assert.deepEqual(calls.at(-1), { lead: 'sy-lead01', answer: { id: 'sy-wrk001', allow: false, reason: 'No new packages.' } });
+  const { body } = await rpc('tools/list');
+  const spec = body.result.tools.find((t) => t.name === 'answer_worker');
+  assert.deepEqual(spec.inputSchema.required.sort(), ['allow', 'id']);
 });
 
 test('a worker id that isn\'t one is refused before the tool runs', async () => {
