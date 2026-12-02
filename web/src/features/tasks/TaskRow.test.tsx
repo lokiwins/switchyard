@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { pillClass } from '../../components/Pill';
@@ -58,6 +58,24 @@ describe('TaskRow', () => {
     expect(within(li).getByRole('button', { name: /Copy lead config/ })).toBeTruthy();
     cleanup();
     expect(within(row(task())).queryByText(/Lead config/)).toBeNull();
+  });
+
+  it('folds a lead\'s ended workers into a count you click to show them; the rest show as they are', () => {
+    const sub = (id: string, title: string, state: string) => task({ id, title, parentId: 'sy-abc123', state });
+    row(task({ subtasks: [sub('sy-w1', 'Write the guide', 'working'), sub('sy-w2', 'Add a licence', 'ended'), sub('sy-w3', 'Fix the typo', 'ended')] }));
+    expect(screen.getByText('Write the guide')).toBeTruthy();
+    expect(screen.queryByText('Add a licence')).toBeNull();
+    const fold = screen.getByRole('button', { name: /2 ended workers/ });
+    fireEvent.click(fold);
+    expect(screen.getByText('Add a licence')).toBeTruthy();
+    expect(screen.getByText('Fix the typo')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Hide 2 ended workers/ }));
+    expect(screen.queryByText('Fix the typo')).toBeNull();
+  });
+
+  it('shows no fold when no worker has ended', () => {
+    row(task({ subtasks: [task({ id: 'sy-w1', title: 'Write the guide', parentId: 'sy-abc123', state: 'working' })] }));
+    expect(screen.queryByRole('button', { name: /ended worker/ })).toBeNull();
   });
 
   it('on a phone leaves out an empty line or due day rather than an empty row', () => {

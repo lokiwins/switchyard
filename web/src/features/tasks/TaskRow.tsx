@@ -1,5 +1,5 @@
 import { replaceEqualDeep } from '@tanstack/react-query';
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { TrustButtons } from '../agents/controls/session';
 import type { Approval, Capabilities } from '../../lib/types';
 import { taskActions } from './actions';
@@ -127,6 +127,28 @@ function LeadConfigLine({ path }: { path: string }) {
   );
 }
 
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/** A task's subtasks; a lead's workers whose sessions have ended fold into one line you click to show them. */
+function Subtasks({ task, subtasks, context }: { task: ShownTask; subtasks: ShownTask[]; context: RowContext }) {
+  const [showEnded, setShowEnded] = useState(false);
+  const ended = subtasks.filter((sub) => sub.state === 'ended');
+  const shown = showEnded ? subtasks : subtasks.filter((sub) => sub.state !== 'ended');
+  const count = plural(ended.length, 'ended worker');
+  return (
+    <ul className="[grid-column:1/-1] mt-2 mr-0 mb-0 ml-6 py-0 pr-0 pl-3 list-none border-l-2 border-gray-200" aria-label={`Subtasks of ${task.title}`}>
+      {shown.map((sub) => <TaskRow key={sub.id} task={sub} parent={task} context={context} />)}
+      {ended.length > 0 && (
+        <li className="py-1">
+          <button type="button" className="text-xs text-gray-500 hover:text-gray-900" onClick={() => setShowEnded(!showEnded)}>
+            {showEnded ? `Hide ${count} ▴` : `${count} ▸`}
+          </button>
+        </li>
+      )}
+    </ul>
+  );
+}
+
 interface RowProps { task: ShownTask; parent?: ShownTask | null; context: RowContext }
 
 function Row({ task, parent = null, context }: RowProps) {
@@ -160,11 +182,7 @@ function Row({ task, parent = null, context }: RowProps) {
           ))}
         </div>
       )}
-      {subtasks.length > 0 && (
-        <ul className="[grid-column:1/-1] mt-2 mr-0 mb-0 ml-6 py-0 pr-0 pl-3 list-none border-l-2 border-gray-200" aria-label={`Subtasks of ${task.title}`}>
-          {subtasks.map((sub) => <TaskRow key={sub.id} task={sub} parent={task} context={context} />)}
-        </ul>
-      )}
+      {subtasks.length > 0 && <Subtasks task={task} subtasks={subtasks} context={context} />}
     </li>
   );
 }
