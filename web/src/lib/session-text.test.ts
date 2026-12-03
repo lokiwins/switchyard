@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { answerElsewhere, canShowTerminalSessions, foldsWhenParked, sessionDetail, sessionTitle } from './session-text';
+import { answerElsewhere, canShowTerminalSessions, foldsWhenParked, sessionDetail, sessionTitle, sharedTitles, twinNote } from './session-text';
 import type { LiveSession, Transcript } from './types';
 
 /** A host as the server sends it, nulls and all. */
@@ -97,4 +97,21 @@ test('Show Terminal Sessions is offered with tmux and iTerm only, since it uses 
   expect(canShowTerminalSessions({ terminal: 'iTerm', tmux: false })).toBe(false);
   expect(canShowTerminalSessions({ terminal: 'Terminal', tmux: true })).toBe(false);
   expect(canShowTerminalSessions(undefined)).toBe(false);
+});
+
+test('sharedTitles: the titles two or more running sessions share, so their rows can be told apart', () => {
+  const a = live({ sessionId: 'a', name: 'Dashboard', nameIsCustom: true });
+  const b = live({ sessionId: 'b' }, { title: 'Dashboard' });
+  const c = live({ sessionId: 'c', name: 'Other', nameIsCustom: true });
+  expect([...sharedTitles([a, b, c])]).toStrictEqual(['Dashboard']);
+  expect(sharedTitles([a, c]).size).toBe(0);
+});
+
+test('twinNote says where a session runs and when it started: what tells two of the same title apart', () => {
+  const startedAt = new Date(2026, 11, 2, 14, 22).getTime();
+  const inTmux = live({ startedAt, host: { kind: 'tmux', label: 'tmux', session: 'switchyard', windowName: 'shop' } satisfies HostFixture });
+  expect(twinNote(inTmux)).toMatch(/^in tmux switchyard:shop · started /);
+  expect(twinNote(inTmux)).toContain(new Date(startedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }));
+  expect(twinNote(live({ host: { kind: 'app', label: 'Claude desktop' } satisfies HostFixture }))).toBe('in Claude desktop');
+  expect(twinNote(live({ pid: 4242 }))).toBe('pid 4242');
 });

@@ -1,6 +1,6 @@
 import { CopyButton } from '../../components/CopyButton';
 import { shellQuote, shortPath, tmuxPlace } from '../../lib/paths';
-import { answerElsewhere, sessionDetail, sessionDot, sessionLabel, sessionTitle } from '../../lib/session-text';
+import { answerElsewhere, sessionDetail, sessionDot, sessionLabel, sessionTitle, twinNote } from '../../lib/session-text';
 import type { ReactNode } from 'react';
 import type { Approval, LiveSession, Worktree } from '../../lib/types';
 import { TerminalButton } from '../terminal/TerminalButton';
@@ -22,13 +22,15 @@ function tone(session: LiveSession) {
  * shows, each kept the same object while unchanged, so an update that
  * doesn't touch this session doesn't draw it again.
  */
-export function LiveRow({ session, repoName, worktree, approvals, workers = null }: {
+export function LiveRow({ session, repoName, worktree, approvals, workers = null, twin = false }: {
   session: LiveSession;
   repoName: string | null;
   worktree: Worktree | null;
   approvals: Approval[];
   /** The rows of the sessions working on this one's subtasks (a lead's workers), to show under it. */
   workers?: ReactNode;
+  /** Another running session has the same title: say where this one runs and when it started, to tell them apart. */
+  twin?: boolean;
 }) {
   const detailOpen = useAgentsUi((s) => Boolean(s.openDetails[session.sessionId]));
   const toggleDetail = useAgentsUi((s) => s.toggleDetail);
@@ -38,7 +40,7 @@ export function LiveRow({ session, repoName, worktree, approvals, workers = null
     <SessionRow
       tone={session.parked ? 'parked' : null}
       badge={<StatusBadge tone={tone(session)} dot={sessionDot(session)} label={sessionLabel(session)} />}
-      title={sessionTitle(session)}
+      title={twin ? `${sessionTitle(session)} (${twinNote(session)})` : sessionTitle(session)}
       titleHint={[session.cwd, host && `running in ${host.kind === 'tmux' ? `tmux window ${tmuxPlace(host)}` : host.label}`].filter(Boolean).join(' · ')}
       where={<WhereLabel repoName={repoName} branch={worktree?.branch ?? session.transcript?.gitBranch} path={shortPath(session.cwd)} />}
       detail={approvals.length > 0 ? approvalDetail(approvals) : sessionDetail(session)}

@@ -15,7 +15,8 @@
  */
 export function sessionAlerts(session, { stuckAfterMs, contextAlertTokens }) {
   const lastActivityAt = Math.max(session.transcript?.lastActivityAt ?? 0, session.statusUpdatedAt ?? 0) || null;
-  const working = session.status === 'busy' && !session.needsYou && !session.inBackground;
+  // A background command that never ends (or hangs) leaves the session busy for ever: count it too.
+  const working = session.status === 'busy' && !session.needsYou;
   const stuckAt = working && stuckAfterMs > 0 && lastActivityAt ? lastActivityAt + stuckAfterMs : null;
   const tokens = session.transcript?.contextTokens ?? 0;
   return { stuckAt, lastActivityAt, contextHigh: contextAlertTokens > 0 && tokens >= contextAlertTokens };

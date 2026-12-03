@@ -11,6 +11,7 @@ import { ShowSessionsButton } from './controls/session';
 import { EndedRow } from './EndedRow';
 import { endedWorkers, FILTER_KEYS, FILTERS, locateSession, nestWorkers, pendingShown, runningShown } from './filters';
 import { LiveRow } from './LiveRow';
+import { sessionTitle, sharedTitles } from '../../lib/session-text';
 import { PendingRow } from './PendingRow';
 import { useAgentsUi } from './store';
 import { Empty } from '../../components/Empty';
@@ -49,12 +50,13 @@ function SessionList({ sessions, ended, data, className = stackedListClass }: {
   sessions: LiveSession[]; ended: Map<string, EndedSession[]>; data: AgentsData; className?: string;
 }) {
   const approvals = approvalsBySession(data.approvals ?? []);
+  const twins = sharedTitles(sessions);
   const row = (session: LiveSession, workers?: LiveSession[], endedWorkers: EndedSession[] = NO_ENDED) => {
     const where = locateSession(data.repos, session);
     const any = (workers?.length ?? 0) + endedWorkers.length > 0;
     return (
       <LiveRow key={session.sessionId} session={session} repoName={where?.repo.name ?? null} worktree={where?.worktree ?? null}
-        approvals={approvals.get(session.sessionId) ?? NO_APPROVALS}
+        approvals={approvals.get(session.sessionId) ?? NO_APPROVALS} twin={twins.has(sessionTitle(session))}
         workers={any && (
           <ul className={WORKERS_LIST} aria-label={`Workers of ${session.hubTask?.title ?? 'this session'}`}>
             {workers?.map((worker) => row(worker))}

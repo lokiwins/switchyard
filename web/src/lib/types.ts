@@ -61,6 +61,8 @@ export interface LiveSession {
   kind?: string | null;
   parked?: boolean;
   statusUpdatedAt: number;
+  /** When the session started (ms), if known. */
+  startedAt?: number | null;
   host?: Host | null;
   transcript?: Transcript;
   screenPrompt?: ScreenPrompt | null;
