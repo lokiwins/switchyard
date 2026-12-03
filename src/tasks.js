@@ -148,7 +148,7 @@ export function createTaskService({
   /** Open the task's window and start the agent in it; on failure, remove the worktree too, so a retry starts clean. */
   async function startAgent(provider, mainPath, path, name, prompt, options) {
     try {
-      return await runInWindow(tmux, { name, cwd: path, command: provider.launchCommand(prompt, options) });
+      return await runInWindow(tmux, { name, cwd: path, command: provider.launchCommand(prompt, options), prompt });
     } catch (error) {
       await rollBack(mainPath, path);
       throw error;

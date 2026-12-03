@@ -81,11 +81,12 @@ test('parseNewTask takes an optional agent provider id', () => {
   assert.throws(() => parseNewTask({ repo: MAIN, prompt: 'Fix it', provider: 42 }), (error) => error.status === 400);
 });
 
-test('startTask quotes the task for the shell, even when it looks safe', async () => {
-  for (const [prompt, typed] of [["don't stop", "claude 'don'\\''t stop'"], ['=foo', "claude '=foo'"]]) {
+test('startTask hands the task to claude in the window\'s environment, exactly as written, and types only a short line', async () => {
+  for (const prompt of ["don't stop", '=foo', 'Lead it well. '.repeat(140).trim()]) {
     const { tasks, calls } = setup();
     await tasks.startTask({ repo: MAIN, branch: 'b', prompt });
-    assert.deepEqual(calls.find(([kind]) => kind === 'type'), ['type', '%7', typed]);
+    assert.deepEqual(calls.find(([kind]) => kind === 'new-window')[1].env, { SWITCHYARD_PROMPT: prompt });
+    assert.deepEqual(calls.find(([kind]) => kind === 'type'), ['type', '%7', 'claude "$SWITCHYARD_PROMPT"']);
   }
 });
 
@@ -109,8 +110,8 @@ test('startTask creates a branch from the default branch, a worktree, and a swit
   assert.deepEqual(calls.filter(([kind, , , command]) => kind !== 'git' || command === 'fetch' || command === 'worktree'), [
     ['git', '-C', MAIN, 'fetch', '--quiet', 'origin', 'main'],
     ['git', '-C', MAIN, 'worktree', 'add', '--no-track', '-b', 'fix/login', '/w/my-repo-login', 'origin/main'],
-    ['new-window', { session: 'switchyard', name: 'my-repo-login', cwd: '/w/my-repo-login' }],
-    ['type', '%7', "claude 'Fix the login bug'"],
+    ['new-window', { session: 'switchyard', name: 'my-repo-login', cwd: '/w/my-repo-login', env: { SWITCHYARD_PROMPT: 'Fix the login bug' } }],
+    ['type', '%7', 'claude "$SWITCHYARD_PROMPT"'],
     ['track', { path: '/w/my-repo-login', place: 'switchyard:my-repo-login', pane: '%7', command: 'claude' }],
   ]);
 });
@@ -232,7 +233,7 @@ test('startTask refuses a base branch that is not there, or not a branch name', 
 test('a task can be started with a lead\'s MCP config and settings; the page can\'t ask for them', async () => {
   const { tasks, calls } = setup();
   await tasks.startTask({ repo: MAIN, prompt: 'Lead it', branch: 'lead-it' }, { mcpConfig: '/c/sy-abc123.mcp.json', settings: '/c/sy-abc123.settings.json' });
-  assert.match(calls.find((c) => c[0] === 'type')[2], / 'Lead it' --settings '\/c\/sy-abc123.settings.json' --mcp-config '\/c\/sy-abc123.mcp.json'$/);
+  assert.match(calls.find((c) => c[0] === 'type')[2], / "\$SWITCHYARD_PROMPT" --settings '\/c\/sy-abc123.settings.json' --mcp-config '\/c\/sy-abc123.mcp.json'$/);
   const page = setup();
   await page.tasks.startTask({ repo: MAIN, prompt: 'Fix it', branch: 'fix-it', mcpConfig: '/tmp/evil.json', settings: '/tmp/evil.json' });
   assert.doesNotMatch(page.calls.find((c) => c[0] === 'type')[2], /mcp-config|settings/);
@@ -247,7 +248,7 @@ test('a lead needs an agent that takes an MCP config', async () => {
 test('a worker starts with its permission mode and settings file; the page can\'t ask for them, and only known modes are typed', async () => {
   const { tasks, calls } = setup();
   await tasks.startTask({ repo: MAIN, prompt: 'Work it', branch: 'work-it' }, { permissionMode: 'plan', settings: '/c/w.settings.json' });
-  assert.match(calls.find((c) => c[0] === 'type')[2], / 'Work it' --permission-mode plan --settings '\/c\/w.settings.json'$/);
+  assert.match(calls.find((c) => c[0] === 'type')[2], / "\$SWITCHYARD_PROMPT" --permission-mode plan --settings '\/c\/w.settings.json'$/);
   const page = setup();
   await page.tasks.startTask({ repo: MAIN, prompt: 'Fix it', branch: 'fix-it', permissionMode: 'bypassPermissions' });
   assert.doesNotMatch(page.calls.find((c) => c[0] === 'type')[2], /permission-mode/);
@@ -266,7 +267,7 @@ test('a task started with no settings of its own gets switchyard\'s session sett
   const defaultSettings = async () => '/c/session.settings.json';
   const plain = setup({ defaultSettings });
   await plain.tasks.startTask({ repo: MAIN, prompt: 'Fix it', branch: 'fix-it' });
-  assert.match(plain.calls.find((c) => c[0] === 'type')[2], / 'Fix it' --settings '\/c\/session.settings.json'$/);
+  assert.match(plain.calls.find((c) => c[0] === 'type')[2], / "\$SWITCHYARD_PROMPT" --settings '\/c\/session.settings.json'$/);
   const lead = setup({ defaultSettings });
   await lead.tasks.startTask({ repo: MAIN, prompt: 'Lead it', branch: 'lead-it' }, { settings: '/c/lead.settings.json' });
   assert.doesNotMatch(lead.calls.find((c) => c[0] === 'type')[2], /session\.settings/);

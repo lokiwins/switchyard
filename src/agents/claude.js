@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { mapLimit } from '../exec.js';
 import { endStateFrom } from '../session-events.js';
-import { shellQuote, shellQuoteAlways } from '../shell.js';
+import { PROMPT_WORD, shellQuote, shellQuoteAlways } from '../shell.js';
 import { lastReplyText, summarizeFile, transcriptDirName } from './claude-transcript.js';
 import { createHostDetector } from './host.js';
 import { createProcessStarts, isProcessAlive, startTimesMatch } from './process.js';
@@ -107,7 +107,8 @@ export function createClaudeProvider({
     return [path, ...options].join(' ');
   }
   /**
-   * Start Claude Code, on `prompt` when given (quoted even when it looks safe: zsh expands a leading "="),
+   * Start Claude Code, on `prompt` when given: read from the window's environment, where runInWindow
+   * (task-session.js) puts it, so a long task isn't typed on the command line, where it would be cut off;
    * named, with a session id switchyard chose, in a permission mode and with a settings file and an MCP
    * config file, each when given; isolated, with only your own settings (not the folder's: its hooks, CLAUDE.md
    * and skills are someone else's) and no MCP servers but the config given. Those come after the
@@ -122,7 +123,7 @@ export function createClaudeProvider({
   } = {}) => {
     if (sessionId !== undefined && !SESSION_UUID.test(sessionId)) throw new Error('A session id to start with must be a UUID');
     return [
-      run(), prompt && shellQuoteAlways(prompt), name && `--name ${shellQuoteAlways(name)}`, sessionId && `--session-id ${sessionId}`,
+      run(), prompt && PROMPT_WORD, name && `--name ${shellQuoteAlways(name)}`, sessionId && `--session-id ${sessionId}`,
       permissionMode && `--permission-mode ${permissionMode}`,
       settings && `--settings ${shellQuoteAlways(settings)}`, isolated && '--setting-sources user --strict-mcp-config',
       mcpConfig && `--mcp-config ${shellQuoteAlways(mcpConfig)}`,

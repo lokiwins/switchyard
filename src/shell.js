@@ -7,3 +7,10 @@ export function shellQuote(value) {
 export function shellQuoteAlways(value) {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
+
+/**
+ * A task's text reaches the agent through its window's environment, not the typed line (see task-session.js):
+ * this names the variable, and the word a command line reads it with, in double quotes so it stays one argument.
+ */
+export const PROMPT_VAR = 'SWITCHYARD_PROMPT';
+export const PROMPT_WORD = `"$${PROMPT_VAR}"`;

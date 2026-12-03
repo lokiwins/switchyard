@@ -61,6 +61,12 @@ test('newWindow adds a background window to the running session', async () => {
   assert.deepEqual(calls, [[TMUX, 'new-window', '-d', '-t', '=switchyard:', ...NEW_WINDOW_ARGS]]);
 });
 
+test('newWindow sets the window\'s environment when asked: a task too long to type goes this way', async () => {
+  const { exec, calls } = fakeExec({ 'new-window': '@4\t%7\n' });
+  await tmuxWith(exec).newWindow({ ...NEW_WINDOW, env: { SWITCHYARD_PROMPT: "Fix it.\nDon't stop" } });
+  assert.deepEqual(calls, [[TMUX, 'new-window', '-d', '-t', '=switchyard:', '-e', "SWITCHYARD_PROMPT=Fix it.\nDon't stop", ...NEW_WINDOW_ARGS]]);
+});
+
 test('newWindow runs tmux with a new tab\'s PATH, which tmux passes on to the window', async () => {
   const { exec, envs } = fakeExec({ 'new-window': '@4\t%7\n' });
   await tmuxWith(exec).newWindow(NEW_WINDOW);

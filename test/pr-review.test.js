@@ -134,8 +134,9 @@ test('Review checks the PR out in its own worktree at its head, and starts a rea
   assert.match(git(path, 'rev-parse', '--verify', 'origin/main'), /^[0-9a-f]{40}$/, 'the base is fetched to compare with');
 
   const [[, window], [, , command]] = typed;
-  assert.deepEqual(window, { session: 'switchyard', name: 'review-shop-7', cwd: path });
   const launch = JSON.parse(command);
+  // The prompt goes in the window's environment, where the launch line reads it.
+  assert.deepEqual(window, { session: 'switchyard', name: 'review-shop-7', cwd: path, env: { SWITCHYARD_PROMPT: launch.prompt } });
   assert.equal(launch.sessionId, SESSION);
   assert.equal(launch.name, 'PR review · shop#7');
   // Settings › Workers' default, "Your Claude default": no mode given, so it starts as your own Claude settings say.

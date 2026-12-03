@@ -245,11 +245,12 @@ export function createReviews({
     const { permissionMode, settings } = underWorkers(REVIEWER_SETTINGS, workers());
     await writePrivateFile(dir, settingsFile, `${JSON.stringify(withHooks(settings), null, 2)}\n`);
     const sessionId = newSessionId();
-    const command = agent.launchCommand(reviewPrompt({ task, branch: worktree.branch, file, since }), {
+    const prompt = reviewPrompt({ task, branch: worktree.branch, file, since });
+    const command = agent.launchCommand(prompt, {
       name: `Review · ${oneLine(name)}`, sessionId, permissionMode, settings: settingsFile,
     });
     const window = await freeWindowName(tmux, `review-${basename(worktree.path)}`);
-    const opened = await runInWindow(tmux, { name: window, cwd: worktree.path, command });
+    const opened = await runInWindow(tmux, { name: window, cwd: worktree.path, command, prompt });
     // Watched like New task's start (see task-starts.js): a folder Claude hasn't trusted asks on its row.
     starts.track({ path: worktree.path, place: opened.place, pane: opened.pane, command: agent.command });
     await note({ path: worktree.path, sessionId, startedAt: now(), headSha, since, rewritten });

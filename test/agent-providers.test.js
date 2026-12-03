@@ -76,12 +76,13 @@ test('a session\'s provider resumes it; one from before providers were named is 
   rejects400(() => agents.forSession({ sessionId: 'x', provider: 'gone' }));
 });
 
-test('Claude is a provider: it launches claude with the task quoted, and resumes by session id', () => {
+test('Claude is a provider: it launches claude on the task its window holds, and resumes by session id', () => {
   const claude = createClaudeProvider({ claudeDir: '/nowhere' });
   const agents = createAgentProviders([claude]);
   assert.deepEqual([claude.id, claude.label, claude.command], ['claude', 'Claude Code', 'claude']);
   assert.equal(claude.launchCommand(), 'claude');
-  assert.equal(claude.launchCommand("Fix the user's login"), "claude 'Fix the user'\\''s login'");
+  // The task itself is in the window's environment (see task-session.js): typed, a long one would be cut off.
+  assert.equal(claude.launchCommand("Fix the user's login"), 'claude "$SWITCHYARD_PROMPT"');
   assert.equal(claude.resumeCommand('abc12345-6789'), 'claude --resume abc12345-6789');
   assert.equal(agents.default, claude);
 });
@@ -89,13 +90,13 @@ test('Claude is a provider: it launches claude with the task quoted, and resumes
 test('Claude runs the program and extra options from Settings, read each time, for new and resumed sessions', () => {
   let settings = { enabled: true, program: '~/.local/bin/claude', options: ['--model', 'opus'] };
   const claude = createClaudeProvider({ claudeDir: '/nowhere', home: '/Users/me', settings: () => settings });
-  assert.equal(claude.launchCommand('Fix it'), "/Users/me/.local/bin/claude --model opus 'Fix it'");
+  assert.equal(claude.launchCommand('Fix it'), '/Users/me/.local/bin/claude --model opus "$SWITCHYARD_PROMPT"');
   assert.equal(claude.launchCommand(), '/Users/me/.local/bin/claude --model opus');
   assert.equal(claude.resumeCommand('abc12345'), '/Users/me/.local/bin/claude --model opus --resume abc12345');
   // What a new task's pane is watched for: the program's own name.
   assert.equal(claude.command, 'claude');
   settings = { enabled: true, program: '/opt/bin/claude-next', options: [] };
-  assert.equal(claude.launchCommand('Go'), "/opt/bin/claude-next 'Go'");
+  assert.equal(claude.launchCommand('Go'), '/opt/bin/claude-next "$SWITCHYARD_PROMPT"');
   assert.equal(claude.command, 'claude-next');
 });
 
@@ -122,23 +123,23 @@ test('Claude can start with an MCP config file and a settings file, given after 
   // --mcp-config takes several values: it comes last, so nothing after it is read as one more config.
   assert.equal(
     claude.launchCommand('Lead it', { mcpConfig: '/c/leads/sy-abc123.mcp.json', settings: '/c/leads/sy-abc123.settings.json' }),
-    "claude 'Lead it' --settings '/c/leads/sy-abc123.settings.json' --mcp-config '/c/leads/sy-abc123.mcp.json'",
+    "claude \"$SWITCHYARD_PROMPT\" --settings '/c/leads/sy-abc123.settings.json' --mcp-config '/c/leads/sy-abc123.mcp.json'",
   );
 });
 
 test('Claude can start in a permission mode, given after the task like the other launch options', () => {
   const claude = createClaudeProvider({ claudeDir: '/nowhere' });
   assert.equal(claude.launchCommand('Work it', { permissionMode: 'acceptEdits', settings: '/c/workers/sy-abc123.settings.json' }),
-    "claude 'Work it' --permission-mode acceptEdits --settings '/c/workers/sy-abc123.settings.json'");
+    "claude \"$SWITCHYARD_PROMPT\" --permission-mode acceptEdits --settings '/c/workers/sy-abc123.settings.json'");
   // Isolated (an agent reading code someone else wrote): the folder's own settings, hooks and CLAUDE.md, and MCP servers, are left out.
   assert.equal(claude.launchCommand('Review it', { settings: '/c/r.settings.json', isolated: true }),
-    "claude 'Review it' --settings '/c/r.settings.json' --setting-sources user --strict-mcp-config");
+    "claude \"$SWITCHYARD_PROMPT\" --settings '/c/r.settings.json' --setting-sources user --strict-mcp-config");
 });
 
 test('Claude can start a named session with an id switchyard chose', () => {
   const claude = createClaudeProvider({ claudeDir: '/nowhere' });
   assert.equal(claude.launchCommand('Review it', { name: 'Review · Fix the user\'s totals', sessionId: '0b6f1c2e-4a8d-4c1e-9f3a-2d5e6f7a8b9c', permissionMode: 'manual' }),
-    "claude 'Review it' --name 'Review · Fix the user'\\''s totals' --session-id 0b6f1c2e-4a8d-4c1e-9f3a-2d5e6f7a8b9c --permission-mode manual");
+    "claude \"$SWITCHYARD_PROMPT\" --name 'Review · Fix the user'\\''s totals' --session-id 0b6f1c2e-4a8d-4c1e-9f3a-2d5e6f7a8b9c --permission-mode manual");
   assert.throws(() => claude.launchCommand('x', { sessionId: 'not-a-uuid; rm -rf' }), /session id/);
 });
 

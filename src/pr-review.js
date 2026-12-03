@@ -270,12 +270,13 @@ export function createPrReviews({
       await writePrivateFile(dir, settingsFile, `${JSON.stringify(withHooks(settings), null, 2)}\n`);
       // Kept before Claude starts, so a reviewer is never running that switchyard doesn't know of.
       await save({ ...await load(), [key]: { repo: ref.repo, number: ref.number, path, mainPath: repo.mainPath, sessionId, startedAt: now(), headSha, since, rewritten } });
-      const command = agent.launchCommand(reviewPrompt(ref, facts.title, instructionsPath, since), {
+      const prompt = reviewPrompt(ref, facts.title, instructionsPath, since);
+      const command = agent.launchCommand(prompt, {
         // Isolated: the PR's own .claude settings, hooks and CLAUDE.md, and your MCP servers, stay out of it.
         name: `PR review · ${basename(repo.mainPath)}#${ref.number}`, sessionId, permissionMode, settings: settingsFile, isolated: true,
       });
       const window = await freeWindowName(tmux, `review-${basename(repo.mainPath)}-${ref.number}`);
-      const opened = await runInWindow(tmux, { name: window, cwd: path, command });
+      const opened = await runInWindow(tmux, { name: window, cwd: path, command, prompt });
       // Watched like New task's start (see task-starts.js): a folder Claude hasn't trusted asks on its row.
       starts.track({ path, place: opened.place, pane: opened.pane, command: agent.command });
       // The worktree list is cached; look again so the checkout shows with its session.
