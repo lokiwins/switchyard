@@ -15,6 +15,7 @@ import { Pill } from '../../components/Pill';
 import { Dot } from '../../components/Dot';
 import { CopyButton } from '../../components/CopyButton';
 import { cx } from '../../lib/cx';
+import { LEAD_HARNESSES } from '../../../../shared/lead-harnesses.ts';
 
 /* A task's row: where it stands, its title and tickets, one line on it, when it's due, what you can do, its work, and its subtasks. */
 
@@ -129,18 +130,19 @@ function LeadConfigLine({ path }: { path: string }) {
 }
 
 /**
- * A Pydantic AI lead's line: running, or ended (its window is back at a shell) with a button that starts it
- * again in the same worktree, as Start ▾ › Lead with Pydantic AI would.
+ * The line of a lead switchyard runs itself (Pydantic AI, Codex): running, or ended (its window is back at a shell)
+ * with a button that starts it again in the same worktree, as Start ▾ › Lead with … would.
  */
-function PydanticLeadLine({ task, repos }: { task: ShownTask; repos: RowContext['repos'] }) {
-  if (task.pydanticLead?.running) return <div className={LEAD_LINE}>Pydantic AI lead running</div>;
+function HarnessLeadLine({ task, lead, repos }: { task: ShownTask; lead: NonNullable<ShownTask['harnessLead']>; repos: RowContext['repos'] }) {
+  const name = LEAD_HARNESSES[lead.harness];
+  if (lead.running) return <div className={LEAD_LINE}>{name} lead running</div>;
   const repo = repos.find((r) => r.name === task.work[0]?.repoName);
   return (
     <div className={LEAD_LINE}>
-      <span>Pydantic AI lead ended</span>
+      <span>{name} lead ended</span>
       {repo && (
         <button type="button" className="text-xs text-gray-700 hover:text-gray-900 underline"
-          title="Start the lead again in its worktree" onClick={() => void taskActions.start(task, repo.mainPath, 'pydantic-ai')}>Restart lead</button>
+          title="Start the lead again in its worktree" onClick={() => void taskActions.start(task, repo.mainPath, lead.harness)}>Restart lead</button>
       )}
     </div>
   );
@@ -195,7 +197,7 @@ function Row({ task, parent = null, context }: RowProps) {
       <span data-due className={cx('text-xs whitespace-nowrap tabular-nums', (due?.tone && DUE_TONES[due.tone]) || 'text-gray-500', DUE_PLACE)}>{due?.text ?? ''}</span>
       <RowActions task={task} parent={parent} context={context} />
       {task.leadConfig && !task.closedAs && <LeadConfigLine path={task.leadConfig} />}
-      {task.pydanticLead && !task.closedAs && <PydanticLeadLine task={task} repos={context.repos} />}
+      {task.harnessLead && !task.closedAs && <HarnessLeadLine task={task} lead={task.harnessLead} repos={context.repos} />}
       {subtasks.length > 0 && <WorkerAsks subtasks={subtasks} approvals={context.approvals} />}
       {task.work.length > 0 && (
         <div className="grid gap-1 [grid-column:2/-1] max-tablet:[grid-column:1/-1]" aria-label="Work on this task">

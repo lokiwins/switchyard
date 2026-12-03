@@ -324,6 +324,20 @@ test('startTask tags the window it opens when switchyard asks, so the program in
   assert.deepEqual(calls.find(([kind]) => kind === 'tag'), ['tag', '@4', '@switchyard-lead', 'sy-k3x9q2']);
 });
 
+test('a Codex lead is given the file with its token, starting fresh or again in its worktree', async () => {
+  const codexLead = {
+    id: 'codex', label: 'Codex', command: 'codex', takesLaunchOptions: true, hasSession: false,
+    launchCommand: (prompt, { mcpHeaders }) => `codex -c helper=${mcpHeaders} "$SWITCHYARD_PROMPT"`,
+  };
+  const files = { mcpConfig: '/m.json', mcpHeaders: '/cfg/sy-k3x9q2.headers.json' };
+  const fresh = setup();
+  await fresh.tasks.startTask({ repo: MAIN, branch: 'fix/login', prompt: 'Lead it' }, files, { provider: codexLead });
+  assert.deepEqual(fresh.calls.find(([kind]) => kind === 'type'), ['type', '%7', 'codex -c helper=/cfg/sy-k3x9q2.headers.json "$SWITCHYARD_PROMPT"']);
+  const again = setup({ paths: ['/w/my-repo-login'] });
+  await again.tasks.runInWorktree({ path: '/w/my-repo-login', prompt: 'Lead it' }, files, { provider: codexLead });
+  assert.match(again.calls.find(([kind]) => kind === 'type')[2], /helper=\/cfg\/sy-k3x9q2\.headers\.json/);
+});
+
 test('runInWorktree starts a program again in a worktree that is already there: a new window, tagged, watched as one with no session', async () => {
   const { tasks, calls } = setup({ paths: ['/w/my-repo-login'] });
   const result = await tasks.runInWorktree({ path: '/w/my-repo-login', prompt: 'Lead it' }, { mcpConfig: '/m.json' }, { provider: pydanticLead, tags: { '@switchyard-lead': 'sy-k3x9q2' } });

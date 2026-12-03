@@ -1,5 +1,6 @@
 import type { RecentSession } from '../../components/OpenMenu';
 import type { Approval, Capabilities, LiveSession, Nav, TaskStart } from '../../lib/types';
+import type { LeadHarness } from '../../../../shared/lead-harnesses.ts';
 
 /* What /api/hub/tasks and /api/task-tools send (see src/server.js), as far as the Tasks page reads them. */
 
@@ -58,13 +59,13 @@ export interface HubTask {
   parentId?: string | null;
   // The lead config file a lead you run yourself loads (Start ▾ › Lead from outside); its path, never its token.
   leadConfig?: string | null;
-  /** Its Pydantic AI lead (Start ▾ › Lead with Pydantic AI), if one was started: whether its window still runs it. */
-  pydanticLead?: { running: boolean } | null;
+  /** Its lead switchyard runs itself (Start ▾ › Lead with Pydantic AI or Codex), if one was started: which, and whether its window still runs it. */
+  harnessLead?: { harness: LeadHarness; running: boolean } | null;
   work: Work[];
 }
 
-/** How Start ▾ starts a task: not as lead, as a Claude lead, as switchyard's Pydantic AI lead, or with a lead you run yourself. */
-export type Lead = boolean | 'pydantic-ai' | 'outside';
+/** How Start ▾ starts a task: not as lead, as a Claude lead, as a lead switchyard runs itself (Pydantic AI, Codex), or with a lead you run yourself. */
+export type Lead = boolean | LeadHarness | 'outside';
 
 /** A task as the page shows it: where it stands, any start under way, its subtasks, and what you've just asked of it. */
 export interface ShownTask extends HubTask {

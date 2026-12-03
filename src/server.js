@@ -27,6 +27,7 @@ import { createTaskTools } from './task-tools.js';
 import { createTaskHub } from './task-hub.js';
 import { createHubStarter } from './hub-start.js';
 import { createPydanticLead } from './pydantic-lead.js';
+import { createCodexLead } from './codex-lead.js';
 import { deleteHubTask } from './hub-actions.js';
 import { createLeadAccess } from './lead-access.js';
 import { createLeadTools } from './lead-tools.js';
@@ -168,7 +169,7 @@ async function main() {
   const sessionsView = { getState: stateService.getSessions };
   // Checked once: install tmux, then restart switchyard to get New task and tmux resumes.
   const tmuxInstalled = await tmux.isInstalled();
-  // The windows of leads with no session (Pydantic AI), found by the task id they're tagged with.
+  // The windows of leads with no session (Pydantic AI, Codex), found by the task id they're tagged with.
   const leadWindows = createLeadWindows({ tmux });
   // Settings › Agents › Most agents running at once: the running sessions, starts still on their way, and those leads.
   const agentLimit = createAgentLimit({
@@ -221,8 +222,12 @@ async function main() {
     getRepos: freshRepos,
     writeLeadConfig: (id, options) => leadAccess.writeConfig(id, options),
     prepareWorker: (id) => workerLaunch.prepare(id, config.settings.workers),
-    // Start ▾ › Lead with Pydantic AI: on the model Settings › Leads names, read as each lead starts.
-    pydanticLead: createPydanticLead({ settings: () => config.settings.leads }),
+    harnessLeads: {
+      // Start ▾ › Lead with Pydantic AI: on the model Settings › Leads names, read as each lead starts.
+      'pydantic-ai': createPydanticLead({ settings: () => config.settings.leads }),
+      // Start ▾ › Lead with Codex: Codex as you have it set up, given switchyard's MCP server for the run.
+      codex: createCodexLead({ port: config.port }),
+    },
     leadWindows,
   });
   // Review: a read-only reviewer on a task's worktree, its verdict read back from its transcript (see review.js).
@@ -305,10 +310,11 @@ async function main() {
     // The files a lead's or worker's Claude starts with, removed when their task closes (see task-files.js).
     taskFiles: [leadAccess.files, workerLaunch.files],
     leadConfigs: () => leadAccess.configPaths(),
-    // Each task its Pydantic AI lead leads: whether that lead still runs in its window, so the page offers Restart lead.
-    pydanticLeads: async () => {
-      const [ids, windows] = await Promise.all([leadAccess.pydanticLeads(), leadWindows.list()]);
-      return new Map([...ids].map((id) => [id, { running: windows.get(id)?.running ?? false }]));
+    // Each task a lead switchyard runs itself leads (Pydantic AI, Codex): which, and whether it still runs in its
+    // window, so the page offers Restart lead.
+    harnessLeads: async () => {
+      const [led, windows] = await Promise.all([leadAccess.harnessLeads(), leadWindows.list()]);
+      return new Map([...led].map(([id, harness]) => [id, { harness, running: windows.get(id)?.running ?? false }]));
     },
   };
   const logError = (label) => (error) => log.warn(label, error);

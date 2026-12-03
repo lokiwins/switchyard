@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { LEAD_HARNESS_IDS } from './lead-harnesses.ts';
 
 /*
  * Every action the pages POST, and the shape of its JSON body: the one place
@@ -78,9 +79,9 @@ export const ACTION_BODIES = {
   '/api/hub/tasks/reopen': taskId,
   '/api/hub/tasks/delete': taskId,
   '/api/hub/tasks/worktree-choice': z.strictObject({ path: text, keep: flag }),
-  // lead: 'pydantic-ai' starts switchyard's Pydantic AI lead; 'outside' makes the worktree and lead config file for a lead
-  // you run yourself (see hub-start.js).
-  '/api/hub/tasks/start': z.strictObject({ id: text, repo: text, lead: z.union([flag, z.literal('pydantic-ai'), z.literal('outside')]).optional(), provider: nullableText }),
+  // lead: 'pydantic-ai' or 'codex' starts a lead switchyard runs itself (see lead-harnesses.ts); 'outside' makes the
+  // worktree and lead config file for a lead you run yourself (see hub-start.js).
+  '/api/hub/tasks/start': z.strictObject({ id: text, repo: text, lead: z.union([flag, z.enum(LEAD_HARNESS_IDS), z.literal('outside')]).optional(), provider: nullableText }),
   '/api/hub/tasks/review': z.strictObject({ id: text, path: text }),
   '/api/worktrees/review': z.strictObject({ path: text }),
   '/api/checks/run': z.strictObject({ path: text, name: optionalText }),

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { LEAD_SETTINGS, createLeadAccess, mcpConfigFor } from '../src/lead-access.js';
+import { LEAD_SETTINGS, createLeadAccess, mcpConfigFor, mcpUrlFor } from '../src/lead-access.js';
 
 const LEAD = 'sy-k3x9q2';
 const freshDir = () => mkdtempSync(join(tmpdir(), 'switchyard-lead-'));
@@ -88,11 +88,27 @@ test('a lead switchyard runs with Pydantic AI is noted beside its config, so its
   const access = createLeadAccess({ dir, port: 4499 });
   await access.writeConfig(LEAD, { harness: 'pydantic-ai' });
   await access.writeConfig('sy-cla123');
-  assert.deepEqual([...(await access.pydanticLeads())], [LEAD]);
+  await access.writeConfig('sy-cod123', { harness: 'codex' });
+  assert.deepEqual(await access.harnessLeads(), new Map([['sy-cod123', 'codex'], [LEAD, 'pydantic-ai']]));
   assert.equal(mode(join(dir, 'leads', `${LEAD}.pydantic-ai.json`)), 0o600);
   // Closing the task removes the note with its other files.
   await access.files.forget(LEAD);
-  assert.deepEqual([...(await access.pydanticLeads())], []);
+  assert.deepEqual(await access.harnessLeads(), new Map([['sy-cod123', 'codex']]));
+});
+
+test('a Codex lead also gets its token as a header file, which Codex reads itself; no other lead does', async () => {
+  const dir = freshDir();
+  const access = createLeadAccess({ dir, port: 4499 });
+  const files = await access.writeConfig(LEAD, { harness: 'codex' });
+  assert.equal(files.mcpHeaders, join(dir, 'leads', `${LEAD}.headers.json`));
+  assert.deepEqual(JSON.parse(readFileSync(files.mcpHeaders, 'utf8')), { Authorization: `Bearer ${await access.tokenFor(LEAD)}` });
+  assert.equal(mode(files.mcpHeaders), 0o600);
+  assert.equal((await access.writeConfig('sy-pyd123', { harness: 'pydantic-ai' })).mcpHeaders, undefined);
+  assert.equal((await access.writeConfig('sy-cla123')).mcpHeaders, undefined);
+});
+
+test('the MCP config and a Codex lead name the same address', () => {
+  assert.equal(mcpConfigFor({ port: 4499, token: 't' }).mcpServers.switchyard.url, mcpUrlFor(4499));
 });
 
 test('only a known harness is noted', async () => {

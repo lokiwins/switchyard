@@ -183,7 +183,7 @@ test('Lead with Pydantic AI: the task\'s lead config goes to switchyard\'s Pydan
     taskHub: { list: async () => [task()] },
     newTask: { startTask: async (body, options, given) => { calls.push([body, options, given]); return { path: '/x', branch: body.branch, provider: 'pydantic-ai' }; } },
     writeLeadConfig: async (id, options) => { configs.push([id, options]); return { mcpConfig: `/cfg/leads/${id}.mcp.json`, settings: `/cfg/leads/${id}.settings.json` }; },
-    pydanticLead,
+    harnessLeads: { 'pydantic-ai': pydanticLead },
   });
   await starter.start({ id: 'sy-k3x9q2', repo: '/code/shop', lead: 'pydantic-ai', provider: 'claude' });
   assert.equal(calls[0], 'checked', 'its model server is asked first');
@@ -215,7 +215,7 @@ test('Lead with Pydantic AI again, on a task whose worktree is there: it starts 
     },
     getRepos: async () => repos,
     writeLeadConfig: async (id) => ({ mcpConfig: `/cfg/leads/${id}.mcp.json`, settings: '/s' }),
-    pydanticLead: { id: 'pydantic-ai', check: async () => {} },
+    harnessLeads: { 'pydantic-ai': { id: 'pydantic-ai', check: async () => {} } },
     leadWindows: { list: async () => new Map([['sy-k3x9q2', old]]) },
   });
   const result = await starter.start({ id: 'sy-k3x9q2', repo: '/code/shop', lead: 'pydantic-ai' });
@@ -226,6 +226,40 @@ test('Lead with Pydantic AI again, on a task whose worktree is there: it starts 
   assert.deepEqual(options, { mcpConfig: '/cfg/leads/sy-k3x9q2.mcp.json' });
   assert.deepEqual(given.tags, { '@switchyard-lead': 'sy-k3x9q2' });
   assert.equal(given.replace, old);
+});
+
+test('Lead with Codex: the task\'s token file goes to switchyard\'s Codex lead, told to wait for its workers', async () => {
+  const calls = [];
+  const configs = [];
+  const codexLead = { id: 'codex', label: 'Codex', check: async () => { calls.push('checked'); } };
+  const starter = createHubStarter({
+    taskHub: { list: async () => [task()] },
+    newTask: { startTask: async (body, options, given) => { calls.push([body, options, given]); return { path: '/x', branch: body.branch, provider: 'codex' }; } },
+    writeLeadConfig: async (id, options) => {
+      configs.push([id, options]);
+      return { mcpConfig: `/cfg/leads/${id}.mcp.json`, settings: `/cfg/leads/${id}.settings.json`, mcpHeaders: `/cfg/leads/${id}.headers.json` };
+    },
+    harnessLeads: { 'pydantic-ai': { id: 'pydantic-ai', check: async () => { throw new Error('not this one'); } }, codex: codexLead },
+  });
+  await starter.start({ id: 'sy-k3x9q2', repo: '/code/shop', lead: 'codex' });
+  assert.equal(calls[0], 'checked', 'whether Codex is there is asked first');
+  assert.deepEqual(configs, [['sy-k3x9q2', { harness: 'codex' }]]);
+  const [body, options, given] = calls[1];
+  assert.equal(given.provider, codexLead);
+  assert.deepEqual(given.tags, { '@switchyard-lead': 'sy-k3x9q2' });
+  assert.deepEqual(options, { mcpConfig: '/cfg/leads/sy-k3x9q2.mcp.json', mcpHeaders: '/cfg/leads/sy-k3x9q2.headers.json' });
+  assert.match(body.prompt, /wait_for_workers/);
+  assert.doesNotMatch(body.prompt, /a note in your session/);
+});
+
+test('a lead of an unknown kind is refused', async () => {
+  const starter = createHubStarter({
+    taskHub: { list: async () => [task()] },
+    newTask: { startTask: async () => { throw new Error('not started'); } },
+    writeLeadConfig: async () => ({ mcpConfig: '/m', settings: '/s' }),
+  });
+  await assert.rejects(starter.start({ id: 'sy-k3x9q2', repo: '/code/shop', lead: 'gemini' }), (error) => error.status === 400 && /codex/.test(error.message));
+  await assert.rejects(starter.start({ id: 'sy-k3x9q2', repo: '/code/shop', lead: 'codex' }), (error) => error.status === 501 && /Codex/.test(error.message));
 });
 
 test('Lead with Pydantic AI is refused when it is not set up, and for a subtask', async () => {
@@ -245,7 +279,7 @@ test('a Pydantic AI lead whose model server isn\'t answering is refused before a
     taskHub: { list: async () => [task()] },
     newTask: { startTask: async () => { made.push('started'); return {}; } },
     writeLeadConfig: async (id) => { made.push(id); return { mcpConfig: '/m', settings: '/s' }; },
-    pydanticLead: { id: 'pydantic-ai', check: async () => { throw Object.assign(new Error('LM Studio is not answering'), { status: 409 }); } },
+    harnessLeads: { 'pydantic-ai': { id: 'pydantic-ai', check: async () => { throw Object.assign(new Error('LM Studio is not answering'), { status: 409 }); } } },
   });
   await assert.rejects(starter.start({ id: 'sy-k3x9q2', repo: '/code/shop', lead: 'pydantic-ai' }), (error) => error.status === 409);
   assert.deepEqual(made, []);

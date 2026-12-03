@@ -47,13 +47,13 @@ export function parseNewTask(body) {
   };
 }
 
-/** The launch options given, checked: a permission mode from the fixed list, and the files' paths. */
-function launchOptions({ permissionMode = null, settings = null, mcpConfig = null }) {
+/** The launch options given, checked: a permission mode from the fixed list, and the files' paths (a Codex lead's token file too). */
+function launchOptions({ permissionMode = null, settings = null, mcpConfig = null, mcpHeaders = null }) {
   // "claude" (your Claude default) is sent as no mode at all; bypassPermissions and the like never.
   if (permissionMode !== null && (permissionMode === 'claude' || !WORKER_MODES.includes(permissionMode))) {
     throw new ActionError(400, `${permissionMode} is not a permission mode a worker can start in`);
   }
-  return Object.fromEntries(Object.entries({ permissionMode, settings, mcpConfig }).filter(([, value]) => value));
+  return Object.fromEntries(Object.entries({ permissionMode, settings, mcpConfig, mcpHeaders }).filter(([, value]) => value));
 }
 
 /** Beside the main checkout, named <repo>-<last branch segment>, like "my-repo-login-bug" for "fix/login-bug". */
@@ -195,7 +195,7 @@ export function createTaskService({
   }
 
   /**
-   * `launch` is how a lead or a worker starts (see hub-start.js): { permissionMode, settings, mcpConfig }; `run.provider`,
+   * `launch` is how a lead or a worker starts (see hub-start.js): { permissionMode, settings, mcpConfig, mcpHeaders }; `run.provider`,
    * a program to run in place of the agent asked for (switchyard's Pydantic AI lead, see pydantic-lead.js), and
    * `run.tags`, tmux options its window is tagged with (see lead-windows.js). All come from switchyard itself, never
    * from the page's body.
