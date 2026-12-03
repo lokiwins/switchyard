@@ -26,7 +26,10 @@ const UNWATCHED_REPOS_TTL_MS = 60_000;
 // still creating its .git when the folder appeared is found once it has.
 const ROOTS_SETTLE_MS = 30_000;
 const PR_TTL_MS = 60_000;
+// A PR's checks while any still run; once all have finished, nothing changes them but a re-run or a
+// new commit (which gets a fetch of its own, see attachChecks), so they're looked at far less often.
 const CHECKS_TTL_MS = 90_000;
+const SETTLED_CHECKS_TTL_MS = 10 * 60_000;
 const REPO_CONCURRENCY = 4;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Defaults; config.json can change each of these (see settings.js).
@@ -171,7 +174,10 @@ export function createStateService({
       return { ...pr, checks, mergeStateStatus, reviewDecision, isDraft };
     }
     const load = () => github.fetchPrDetails([{ repo, number: pr.number }], settings.ci);
-    const [detail] = await fromGithub(`checks:${repo}#${pr.number}`, CHECKS_TTL_MS, load, { ...scan, fallback: [] });
+    // Keyed by the PR's last commit, as the branch lookup reports it: a new commit is fetched at once.
+    const key = `checks:${repo}#${pr.number}@${pr.headRefOid ?? ''}`;
+    const settled = ['passing', 'failing', 'none'].includes(cache.peek(key)?.[0]?.checks?.state);
+    const [detail] = await fromGithub(key, settled ? SETTLED_CHECKS_TTL_MS : CHECKS_TTL_MS, load, { ...scan, fallback: [] });
     return { ...pr, ...detail };
   }
 
