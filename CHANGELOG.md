@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.5.0](https://github.com/lokiwins/switchyard/compare/v0.4.1...v0.5.0) (2026-12-03)
+
+
+### Features
+
+* a lead can answer its workers' permission prompts, as Settings › Workers allows ([#166](https://github.com/lokiwins/switchyard/issues/166)) ([b8385d9](https://github.com/lokiwins/switchyard/commit/b8385d9fcc0608a3bdbcce48a57a5d0f8c113e8a))
+* a lead hears in its session when a worker needs someone or stops ([#165](https://github.com/lokiwins/switchyard/issues/165)) ([fa57bf7](https://github.com/lokiwins/switchyard/commit/fa57bf7e85333d9edf9692b12372e9dd68ba9915))
+* a lead merges its workers' branches and runs their checks ([#161](https://github.com/lokiwins/switchyard/issues/161)) ([05809b5](https://github.com/lokiwins/switchyard/commit/05809b589c3ea47a816da809e1eddc1dcd84141d))
+* a lead waits for its workers instead of asking over and over ([#160](https://github.com/lokiwins/switchyard/issues/160)) ([538d736](https://github.com/lokiwins/switchyard/commit/538d736c4c8cb7b6012b5469c2e6f4bcdf98d3ee))
+* a PR's review agent re-reviews just the commits since its last review, and your own PRs can be reviewed ([#154](https://github.com/lokiwins/switchyard/issues/154)) ([b52d39c](https://github.com/lokiwins/switchyard/commit/b52d39cd3146708784024e5b174a568b78ac9a4b))
+* a worker's prompt shows on its lead's row, to answer there ([#164](https://github.com/lokiwins/switchyard/issues/164)) ([617e2df](https://github.com/lokiwins/switchyard/commit/617e2df5a5ce062425b581b8ea6d1438c4ac2e00))
+* each action's request body is checked against one schema the pages are typed from ([#141](https://github.com/lokiwins/switchyard/issues/141)) ([b36405b](https://github.com/lokiwins/switchyard/commit/b36405b142af8361301a0120ef8862702ef62511))
+* every review agent follows the instructions in Settings, and a task's re-reviews its new commits ([#155](https://github.com/lokiwins/switchyard/issues/155)) ([16a4a86](https://github.com/lokiwins/switchyard/commit/16a4a862b4be564159c44eb8149424f8234374b6))
+* GET /api/github/usage sums up a day of switchyard's calls to GitHub ([#126](https://github.com/lokiwins/switchyard/issues/126)) ([e874574](https://github.com/lokiwins/switchyard/commit/e8745746a3c01300ff5065ff6ab77b5f0a1b618c))
+* lead a task from outside, with any agent that speaks MCP ([#162](https://github.com/lokiwins/switchyard/issues/162)) ([81a5c16](https://github.com/lokiwins/switchyard/commit/81a5c162b6e3a395e2613759d3f7f9e39ff8bfee))
+* Open ▾ opens a shell or a new Claude session in switchyard's tmux ([#149](https://github.com/lokiwins/switchyard/issues/149)) ([59eb046](https://github.com/lokiwins/switchyard/commit/59eb04635c47a0b6f47adbf32bdc6b42a8bb23f5))
+* Review any branch from the Worktrees page, its code judged on its own merits ([#156](https://github.com/lokiwins/switchyard/issues/156)) ([7e34137](https://github.com/lokiwins/switchyard/commit/7e34137e8815b9623e08d61a7b0b2364e267eae6))
+* Review on a PR awaiting your review starts a read-only review agent ([#123](https://github.com/lokiwins/switchyard/issues/123)) ([2f0280e](https://github.com/lokiwins/switchyard/commit/2f0280e4f4b13260dfae16cf79469482fad8703b))
+
+
+### Bug Fixes
+
+* a closed or deleted task's lead and worker files are removed ([#148](https://github.com/lokiwins/switchyard/issues/148)) ([10b9040](https://github.com/lokiwins/switchyard/commit/10b9040f31133dcff1148a252b6f1d4f2c2fc6ed))
+* a damaged JSON store is moved aside instead of being saved over ([#128](https://github.com/lokiwins/switchyard/issues/128)) ([6d5a941](https://github.com/lokiwins/switchyard/commit/6d5a9416ce2b915c787747328559a978c15bba8d))
+* a lead's ended workers fold into one line under it ([#163](https://github.com/lokiwins/switchyard/issues/163)) ([ea3e9b5](https://github.com/lokiwins/switchyard/commit/ea3e9b54e1ad82d4734d35c8da154a71a09c4a58))
+* a long task no longer stops claude from starting ([#167](https://github.com/lokiwins/switchyard/issues/167)) ([3a4c8c6](https://github.com/lokiwins/switchyard/commit/3a4c8c6ad79ef10592760e23ac0cc5acf1c7fc5e))
+* a paused task offers its latest session to resume, as the Agents page does ([#157](https://github.com/lokiwins/switchyard/issues/157)) ([3991052](https://github.com/lokiwins/switchyard/commit/3991052617be806204f12188ec1bb9efb8bf3c99))
+* a PR list longer than 100 is followed page by page ([#130](https://github.com/lokiwins/switchyard/issues/130)) ([3b5b24e](https://github.com/lokiwins/switchyard/commit/3b5b24eb472527846a61ae5d80efc7d4d59e5cdc))
+* a stream event that can't be used makes the page fetch afresh ([#131](https://github.com/lokiwins/switchyard/issues/131)) ([00f8439](https://github.com/lokiwins/switchyard/commit/00f84393bd311c7580ac9b1ba4d2488c654c9aaf))
+* after a GitHub rate limit, switchyard stops asking GitHub for a while ([#125](https://github.com/lokiwins/switchyard/issues/125)) ([8877caa](https://github.com/lokiwins/switchyard/commit/8877caa170113044c7370d78c2fe4984b78f82ff))
+* an unexpected server error is logged, not sent to the page ([#133](https://github.com/lokiwins/switchyard/issues/133)) ([943c7b2](https://github.com/lokiwins/switchyard/commit/943c7b232a3693927302cad403af7f8b089ef739))
+* caches forget what nobody has asked for in an hour ([#147](https://github.com/lokiwins/switchyard/issues/147)) ([151ceab](https://github.com/lokiwins/switchyard/commit/151ceab575cbfb8c0f53258d288e7c8e4f2eccb1))
+* failures switchyard carried on from are logged, through one shared logger ([#142](https://github.com/lokiwins/switchyard/issues/142)) ([40750f7](https://github.com/lokiwins/switchyard/commit/40750f7665a4cd5af8c67b44e6043b6b539ffeb8))
+* review agents start as Settings › Workers say, not always in manual mode ([#158](https://github.com/lokiwins/switchyard/issues/158)) ([eedae36](https://github.com/lokiwins/switchyard/commit/eedae36d620b25da8e9984b10851334f1d4f1e67))
+* Settings and tasks can be saved with their longest text again ([#140](https://github.com/lokiwins/switchyard/issues/140)) ([6bf4dd1](https://github.com/lokiwins/switchyard/commit/6bf4dd17f85c5b855f9eae944e188e88d7611570))
+* Show all worktrees empties the search box too ([#129](https://github.com/lokiwins/switchyard/issues/129)) ([209f17a](https://github.com/lokiwins/switchyard/commit/209f17a6d3551a839ec741eb0ae0a319b5331d6b))
+* the PR lists come in three times faster, and a PR search hasn't indexed yet still shows ([#159](https://github.com/lokiwins/switchyard/issues/159)) ([3d33c86](https://github.com/lokiwins/switchyard/commit/3d33c860794868540e58fd3249b2247935883474))
+
+
+### Performance
+
+* a check result's out-of-date test skips git while nothing changed ([#135](https://github.com/lokiwins/switchyard/issues/135)) ([45de623](https://github.com/lokiwins/switchyard/commit/45de623212e8e342a5ce2ae25dba996d5e11ea9e))
+* a Tasks row draws again only when what it shows changed ([#146](https://github.com/lokiwins/switchyard/issues/146)) ([4cd47fb](https://github.com/lokiwins/switchyard/commit/4cd47fb7e132787c3a4c76b16c464d97c408dad9))
+* git status runs once per worktree at startup, and rechecks are spread out ([#136](https://github.com/lokiwins/switchyard/issues/136)) ([d3a84f0](https://github.com/lokiwins/switchyard/commit/d3a84f05f911f57ac64aaa8caf803012713fbd3a))
+* header badges count PRs from the sync alone ([#134](https://github.com/lokiwins/switchyard/issues/134)) ([3db25d2](https://github.com/lokiwins/switchyard/commit/3db25d280d50ee30855ce1f10459785d50b6d27d))
+* the PR page's lists come in one GraphQL request, not a search each ([#127](https://github.com/lokiwins/switchyard/issues/127)) ([708cbc6](https://github.com/lokiwins/switchyard/commit/708cbc6284688a329e550638f8b8c15041f02621))
+* with only Tasks or Agents open, the 5-minute refresh asks GitHub only ([#151](https://github.com/lokiwins/switchyard/issues/151)) ([0d314da](https://github.com/lokiwins/switchyard/commit/0d314da37996bf8e7889ab460561c87c4b9f288d))
+
 ## [0.4.1](https://github.com/lokiwins/switchyard/compare/v0.4.0...v0.4.1) (2026-11-24)
 
 
