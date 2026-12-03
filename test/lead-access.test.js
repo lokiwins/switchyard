@@ -82,3 +82,20 @@ test('a lead\'s settings carry switchyard\'s session event hooks too', async () 
   const files = await createLeadAccess({ dir: freshDir(), port: 4477, withHooks: (settings) => ({ ...settings, hooks: { Stop: ['switchyard'] } }) }).writeConfig(LEAD);
   assert.deepEqual(JSON.parse(readFileSync(files.settings, 'utf8')), { ...LEAD_SETTINGS, hooks: { Stop: ['switchyard'] } });
 });
+
+test('a lead switchyard runs with Pydantic AI is noted beside its config, so its task shows it after a restart', async () => {
+  const dir = freshDir();
+  const access = createLeadAccess({ dir, port: 4499 });
+  await access.writeConfig(LEAD, { harness: 'pydantic-ai' });
+  await access.writeConfig('sy-cla123');
+  assert.deepEqual([...(await access.pydanticLeads())], [LEAD]);
+  assert.equal(mode(join(dir, 'leads', `${LEAD}.pydantic-ai.json`)), 0o600);
+  // Closing the task removes the note with its other files.
+  await access.files.forget(LEAD);
+  assert.deepEqual([...(await access.pydanticLeads())], []);
+});
+
+test('only a known harness is noted', async () => {
+  const access = createLeadAccess({ dir: freshDir(), port: 4499 });
+  await assert.rejects(access.writeConfig(LEAD, { harness: '../x' }), /harness/);
+});

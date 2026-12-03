@@ -94,6 +94,7 @@ function hubServices(stateService) {
     checks: { results: async ({ repos }) => ({ asked: repos.length }), names: () => ({ shop: ['test'] }) },
     reviews: { forTasks: async () => ({}) },
     leadConfigs: async () => new Map([['t1', '/cfg/leads/t1.mcp.json']]),
+    pydanticLeads: async () => new Map(),
   };
 }
 
@@ -137,4 +138,15 @@ test('a task with a lead config file shows its path, for a lead run from outside
   const tasks = [{ id: 't1', title: 'Fix login' }, { id: 't2', title: 'Fix logout' }];
   const polled = await hubPayload({ ...services, taskHub: { list: async () => tasks } }, { force: false });
   assert.deepEqual(polled.tasks.map((t) => [t.id, t.leadConfig]), [['t1', '/cfg/leads/t1.mcp.json'], ['t2', null]]);
+});
+
+test('a task led by switchyard\'s Pydantic AI lead says so, and whether its lead still runs in its window', async () => {
+  const stateService = { refreshSessions: async () => ({ repos: [], liveSessions: [] }) };
+  const tasks = [{ id: 't1', title: 'Fix login' }, { id: 't2', title: 'Fix logout' }, { id: 't3', title: 'Fix signup' }];
+  const polled = await hubPayload({
+    ...hubServices(stateService),
+    taskHub: { list: async () => tasks },
+    pydanticLeads: async () => new Map([['t1', { running: true }], ['t2', { running: false }]]),
+  }, { force: false });
+  assert.deepEqual(polled.tasks.map((t) => [t.id, t.pydanticLead]), [['t1', { running: true }], ['t2', { running: false }], ['t3', null]]);
 });

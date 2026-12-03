@@ -177,22 +177,55 @@ test('a worker (started by its lead) gets the Workers settings: its permission m
 
 test('Lead with Pydantic AI: the task\'s lead config goes to switchyard\'s Pydantic AI lead, told to wait for its workers, as no notes reach it', async () => {
   const calls = [];
+  const configs = [];
   const pydanticLead = { id: 'pydantic-ai', label: 'Pydantic AI', check: async () => { calls.push('checked'); } };
   const starter = createHubStarter({
     taskHub: { list: async () => [task()] },
     newTask: { startTask: async (body, options, given) => { calls.push([body, options, given]); return { path: '/x', branch: body.branch, provider: 'pydantic-ai' }; } },
-    writeLeadConfig: async (id) => ({ mcpConfig: `/cfg/leads/${id}.mcp.json`, settings: `/cfg/leads/${id}.settings.json` }),
+    writeLeadConfig: async (id, options) => { configs.push([id, options]); return { mcpConfig: `/cfg/leads/${id}.mcp.json`, settings: `/cfg/leads/${id}.settings.json` }; },
     pydanticLead,
   });
   await starter.start({ id: 'sy-k3x9q2', repo: '/code/shop', lead: 'pydantic-ai', provider: 'claude' });
   assert.equal(calls[0], 'checked', 'its model server is asked first');
+  // Noted as a Pydantic AI lead, so its task shows it (and offers Restart lead) after its window closes.
+  assert.deepEqual(configs, [['sy-k3x9q2', { harness: 'pydantic-ai' }]]);
   const [body, options, given] = calls[1];
   assert.equal(given.provider, pydanticLead);
+  // Its window is tagged with the task it leads, so it can be counted and found again.
+  assert.deepEqual(given.tags, { '@switchyard-lead': 'sy-k3x9q2' });
   assert.equal(body.provider, undefined, 'the program is switchyard\'s, whatever the request names');
   assert.deepEqual(options, { mcpConfig: '/cfg/leads/sy-k3x9q2.mcp.json' });
   assert.match(body.prompt, /start_worker/);
   assert.match(body.prompt, /wait_for_workers/);
   assert.doesNotMatch(body.prompt, /a note in your session/);
+});
+
+test('Lead with Pydantic AI again, on a task whose worktree is there: it starts in that worktree, in place of its old window', async () => {
+  const calls = [];
+  const repos = [{ name: 'shop', mainPath: '/code/shop', worktrees: [
+    { path: '/code/shop', isMain: true, branch: 'main' },
+    { path: '/code/shop-sy-k3x9q2', isMain: false, branch: 'sy-k3x9q2-email-receipt-after-each-charge' },
+  ] }];
+  const old = { window: '@2', pane: '%3', place: 'switchyard:shop-sy-k3x9q2', running: false };
+  const starter = createHubStarter({
+    taskHub: { list: async () => [task()] },
+    newTask: {
+      startTask: async () => { throw new Error('no new worktree'); },
+      runInWorktree: async (body, options, given) => { calls.push([body, options, given]); return { path: body.path, provider: 'pydantic-ai' }; },
+    },
+    getRepos: async () => repos,
+    writeLeadConfig: async (id) => ({ mcpConfig: `/cfg/leads/${id}.mcp.json`, settings: '/s' }),
+    pydanticLead: { id: 'pydantic-ai', check: async () => {} },
+    leadWindows: { list: async () => new Map([['sy-k3x9q2', old]]) },
+  });
+  const result = await starter.start({ id: 'sy-k3x9q2', repo: '/code/shop', lead: 'pydantic-ai' });
+  assert.equal(result.path, '/code/shop-sy-k3x9q2');
+  const [body, options, given] = calls[0];
+  assert.equal(body.path, '/code/shop-sy-k3x9q2');
+  assert.match(body.prompt, /wait_for_workers/);
+  assert.deepEqual(options, { mcpConfig: '/cfg/leads/sy-k3x9q2.mcp.json' });
+  assert.deepEqual(given.tags, { '@switchyard-lead': 'sy-k3x9q2' });
+  assert.equal(given.replace, old);
 });
 
 test('Lead with Pydantic AI is refused when it is not set up, and for a subtask', async () => {

@@ -33,6 +33,7 @@ function setup({ failTmux = null, refs = {}, originHead = 'origin/main', paths =
     newWindow: async (options) => { calls.push(['new-window', options]); if (failTmux === 'new') throw Object.assign(new Error('tmux: boom'), { status: 502 }); return { window: '@4', pane: '%7' }; },
     sendLine: async (pane, text) => { calls.push(['type', pane, text]); if (failTmux === 'type') throw Object.assign(new Error('tmux: boom'), { status: 502 }); },
     killWindow: async (window) => { calls.push(['kill', window]); },
+    setWindowOption: async (window, name, value) => { calls.push(['tag', window, name, value]); },
   };
   const tasks = createTaskService({
     stateService: { getState: async () => state },
@@ -310,4 +311,46 @@ test('startTask runs a program switchyard names (a Pydantic AI lead), not one fr
   assert.equal(result.provider, 'pydantic-ai');
   assert.deepEqual(calls.find(([kind]) => kind === 'type'), ['type', '%7', 'uv run lead.py --mcp-config /cfg/a.mcp.json "$SWITCHYARD_PROMPT"']);
   assert.deepEqual(calls.find(([kind]) => kind === 'track')[1], { path: '/w/my-repo-login', place: 'switchyard:my-repo-login', pane: '%7', command: 'uv', session: false });
+});
+
+const pydanticLead = {
+  id: 'pydantic-ai', label: 'Pydantic AI', command: 'uv', takesLaunchOptions: true, hasSession: false,
+  launchCommand: (prompt, { mcpConfig }) => `uv run lead.py --mcp-config ${mcpConfig} "$SWITCHYARD_PROMPT"`,
+};
+
+test('startTask tags the window it opens when switchyard asks, so the program in it can be found again', async () => {
+  const { tasks, calls } = setup();
+  await tasks.startTask({ repo: MAIN, branch: 'fix/login', prompt: 'Lead it' }, { mcpConfig: '/m.json' }, { provider: pydanticLead, tags: { '@switchyard-lead': 'sy-k3x9q2' } });
+  assert.deepEqual(calls.find(([kind]) => kind === 'tag'), ['tag', '@4', '@switchyard-lead', 'sy-k3x9q2']);
+});
+
+test('runInWorktree starts a program again in a worktree that is already there: a new window, tagged, watched as one with no session', async () => {
+  const { tasks, calls } = setup({ paths: ['/w/my-repo-login'] });
+  const result = await tasks.runInWorktree({ path: '/w/my-repo-login', prompt: 'Lead it' }, { mcpConfig: '/m.json' }, { provider: pydanticLead, tags: { '@switchyard-lead': 'sy-k3x9q2' } });
+  assert.deepEqual(result, { path: '/w/my-repo-login', session: 'switchyard', window: 'my-repo-login', provider: 'pydantic-ai' });
+  assert.equal(calls.some(([kind, , , command]) => kind === 'git' && command === 'worktree'), false, 'no worktree is made');
+  assert.deepEqual(calls.filter(([kind]) => kind !== 'git').map(([kind]) => kind), ['new-window', 'tag', 'type', 'track']);
+  assert.deepEqual(calls.find(([kind]) => kind === 'new-window')[1], { session: 'switchyard', name: 'my-repo-login', cwd: '/w/my-repo-login', env: { SWITCHYARD_PROMPT: 'Lead it' } });
+  assert.equal(calls.find(([kind]) => kind === 'track')[1].session, false);
+});
+
+test('runInWorktree closes the old window first when its program has ended and it\'s back at the shell', async () => {
+  const { tasks, calls } = setup({ paths: ['/w/my-repo-login'] });
+  await tasks.runInWorktree({ path: '/w/my-repo-login', prompt: 'Lead it' }, { mcpConfig: '/m.json' }, { provider: pydanticLead, replace: { window: '@2', running: false } });
+  assert.deepEqual(calls.filter(([kind]) => kind !== 'git').map(([kind]) => kind).slice(0, 2), ['kill', 'new-window']);
+  assert.deepEqual(calls.find(([kind]) => kind === 'kill'), ['kill', '@2']);
+});
+
+test('runInWorktree refuses while the old program still runs, and when the worktree is gone, before touching anything', async () => {
+  const running = setup({ paths: ['/w/my-repo-login'] });
+  await rejectsWith(running.tasks.runInWorktree({ path: '/w/my-repo-login', prompt: 'Lead it' }, { mcpConfig: '/m.json' }, { provider: pydanticLead, replace: { window: '@2', running: true, place: 'switchyard:my-repo-login' } }), 409);
+  assert.equal(running.calls.some(([kind]) => kind === 'kill' || kind === 'new-window'), false);
+  const gone = setup();
+  await rejectsWith(gone.tasks.runInWorktree({ path: '/w/my-repo-login', prompt: 'Lead it' }, { mcpConfig: '/m.json' }, { provider: pydanticLead }), 404);
+});
+
+test('runInWorktree counts toward Most agents running at once', async () => {
+  const { tasks, calls } = setup({ paths: ['/w/my-repo-login'], limit: { check: async () => { throw Object.assign(new Error('6 agents are running'), { status: 409 }); } } });
+  await rejectsWith(tasks.runInWorktree({ path: '/w/my-repo-login', prompt: 'Lead it' }, { mcpConfig: '/m.json' }, { provider: pydanticLead, replace: { window: '@2', running: false } }), 409);
+  assert.equal(calls.some(([kind]) => kind === 'kill' || kind === 'new-window'), false, 'the old window stays when the limit refuses');
 });

@@ -58,6 +58,8 @@ export interface HubTask {
   parentId?: string | null;
   // The lead config file a lead you run yourself loads (Start ▾ › Lead from outside); its path, never its token.
   leadConfig?: string | null;
+  /** Its Pydantic AI lead (Start ▾ › Lead with Pydantic AI), if one was started: whether its window still runs it. */
+  pydanticLead?: { running: boolean } | null;
   work: Work[];
 }
 

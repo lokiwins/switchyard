@@ -25,3 +25,14 @@ export function createAgentLimit({ maxRunning, countRunning }) {
     },
   };
 }
+
+/**
+ * How many agents run: live sessions, starts still on their way, and leads with no session (Pydantic AI, see
+ * lead-windows.js). A lead just started is both on its way and in its window, so each window is counted once.
+ * @param {{ liveSessions: object[], starts: { place: string, state: string }[], leads: string[] }} running
+ *   `starts` from task-starts.js; `leads` the windows ("switchyard:<name>") of the leads running.
+ */
+export function countAgents({ liveSessions, starts, leads }) {
+  const starting = starts.filter((start) => start.state !== 'exited').map((start) => start.place);
+  return liveSessions.length + new Set([...starting, ...leads]).size;
+}

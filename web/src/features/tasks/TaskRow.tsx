@@ -128,6 +128,26 @@ function LeadConfigLine({ path }: { path: string }) {
   );
 }
 
+/**
+ * A Pydantic AI lead's line: running, or ended (its window is back at a shell) with a button that starts it
+ * again in the same worktree, as Start ▾ › Lead with Pydantic AI would.
+ */
+function PydanticLeadLine({ task, repos }: { task: ShownTask; repos: RowContext['repos'] }) {
+  if (task.pydanticLead?.running) return <div className={LEAD_LINE}>Pydantic AI lead running</div>;
+  const repo = repos.find((r) => r.name === task.work[0]?.repoName);
+  return (
+    <div className={LEAD_LINE}>
+      <span>Pydantic AI lead ended</span>
+      {repo && (
+        <button type="button" className="text-xs text-gray-700 hover:text-gray-900 underline"
+          title="Start the lead again in its worktree" onClick={() => void taskActions.start(task, repo.mainPath, 'pydantic-ai')}>Restart lead</button>
+      )}
+    </div>
+  );
+}
+
+const LEAD_LINE = 'flex items-center gap-2 min-w-0 text-xs text-gray-500 [grid-column:2/-1] max-tablet:[grid-column:1/-1]';
+
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** A task's subtasks; a lead's workers whose sessions have ended fold into one line you click to show them. */
@@ -175,6 +195,7 @@ function Row({ task, parent = null, context }: RowProps) {
       <span data-due className={cx('text-xs whitespace-nowrap tabular-nums', (due?.tone && DUE_TONES[due.tone]) || 'text-gray-500', DUE_PLACE)}>{due?.text ?? ''}</span>
       <RowActions task={task} parent={parent} context={context} />
       {task.leadConfig && !task.closedAs && <LeadConfigLine path={task.leadConfig} />}
+      {task.pydanticLead && !task.closedAs && <PydanticLeadLine task={task} repos={context.repos} />}
       {subtasks.length > 0 && <WorkerAsks subtasks={subtasks} approvals={context.approvals} />}
       {task.work.length > 0 && (
         <div className="grid gap-1 [grid-column:2/-1] max-tablet:[grid-column:1/-1]" aria-label="Work on this task">
