@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { LEAD_HARNESS_IDS, isLeadHarness } from '../shared/lead-harnesses.ts';
 import { writePrivateFile as writePrivate } from './json-store.js';
 import { taskFilesIn } from './task-files.js';
 import { TASK_ID } from './task-hub.js';
@@ -24,20 +25,22 @@ const LEADS_DIR = 'leads';
 const SECRET_BYTES = 32;
 const SECRET_PATTERN = /^[0-9a-f]{64}$/;
 const BEARER = /^Bearer (\S+)$/;
-// The leads switchyard runs itself besides Claude, each noted beside its config as <task id>.<harness>.json.
-const PYDANTIC_AI = 'pydantic-ai';
-const HARNESSES = [PYDANTIC_AI];
+// The leads switchyard runs itself besides Claude (see shared/lead-harnesses.ts) are each noted beside their config
+// as <task id>.<harness>.json. A Codex lead also gets its token as a header file, <task id>.headers.json, which Codex
+// reads itself (see codex-lead.js).
+const CODEX = 'codex';
 
 /** The settings a lead's Claude is started with: every tool of switchyard's MCP server allowed, in any permission mode. */
 export const LEAD_SETTINGS = Object.freeze({ permissions: Object.freeze({ allow: Object.freeze(['mcp__switchyard']) }) });
 
+/** This switchyard's MCP server, which every lead is given. */
+export const mcpUrlFor = (port) => `http://127.0.0.1:${port}/mcp`;
+
+const authorization = (token) => ({ Authorization: `Bearer ${token}` });
+
 /** The MCP config a lead's Claude is started with: this switchyard's /mcp, with the lead's token. */
 export function mcpConfigFor({ port, token }) {
-  return {
-    mcpServers: {
-      switchyard: { type: 'http', url: `http://127.0.0.1:${port}/mcp`, headers: { Authorization: `Bearer ${token}` } },
-    },
-  };
+  return { mcpServers: { switchyard: { type: 'http', url: mcpUrlFor(port), headers: authorization(token) } } };
 }
 
 const sign = (secret, id) => createHmac('sha256', secret).update(id).digest('hex');
@@ -106,25 +109,34 @@ export function createLeadAccess({ dir, port, withHooks = (settings) => settings
     /**
      * Write the files a lead's Claude starts with: its MCP config (with its token) and its settings.
      * Resolves to their paths, for `claude --mcp-config` and `--settings`. With `harness` (a lead switchyard runs
-     * with Pydantic AI), a note of it beside them too, kept while the task is open, so its task shows it.
+     * itself: Pydantic AI or Codex), a note of it beside them too, kept while the task is open, so its task shows it;
+     * for Codex, also `mcpHeaders`, the token as the headers Codex sends.
      * @param {string} id
      * @param {{ harness?: string }} [options]
+     * @returns {Promise<{ mcpConfig: string, settings: string, mcpHeaders?: string }>}
      */
     async writeConfig(id, { harness } = {}) {
       if (!TASK_ID.pattern.test(id)) throw new Error('A lead config is for a task id');
-      if (harness !== undefined && !HARNESSES.includes(harness)) throw new Error(`A lead's harness is one of: ${HARNESSES.join(', ')}`);
+      if (harness !== undefined && !isLeadHarness(harness)) {
+        throw new Error(`A lead's harness is one of: ${LEAD_HARNESS_IDS.join(', ')}`);
+      }
       const leads = join(dir, LEADS_DIR);
+      const token = await tokenFor(id);
       const mcpConfig = join(leads, `${id}.mcp.json`);
       const settings = join(leads, `${id}.settings.json`);
-      await writePrivate(leads, mcpConfig, asJson(mcpConfigFor({ port, token: await tokenFor(id) })));
+      await writePrivate(leads, mcpConfig, asJson(mcpConfigFor({ port, token })));
       await writePrivate(leads, settings, asJson(withHooks(LEAD_SETTINGS)));
       if (harness) await writePrivate(leads, join(leads, `${id}.${harness}.json`), asJson({ harness }));
-      return { mcpConfig, settings };
+      if (harness !== CODEX) return { mcpConfig, settings };
+      const mcpHeaders = join(leads, `${id}.headers.json`);
+      await writePrivate(leads, mcpHeaders, asJson(authorization(token)));
+      return { mcpConfig, settings, mcpHeaders };
     },
 
-    /** The ids of the open tasks led by switchyard's Pydantic AI lead (see pydantic-lead.js), running or not. */
-    async pydanticLeads() {
-      return new Set((await files.pathsOf(PYDANTIC_AI)).keys());
+    /** The open tasks led by a lead switchyard runs itself (see shared/lead-harnesses.ts), running or not: task id → harness. */
+    async harnessLeads() {
+      const each = await Promise.all(LEAD_HARNESS_IDS.map(async (harness) => [...(await files.pathsOf(harness)).keys()].map((id) => [id, harness])));
+      return new Map(/** @type {[string, string][]} */ (each.flat()).sort(([a], [b]) => a.localeCompare(b)));
     },
   };
 }

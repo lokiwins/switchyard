@@ -61,16 +61,19 @@ describe('TaskRow', () => {
     expect(within(row(task())).queryByText(/Lead config/)).toBeNull();
   });
 
-  it('says when a Pydantic AI lead is running, and once it has ended offers to restart it in the same repo', () => {
+  it('says when a lead switchyard runs is running, and once it has ended offers to restart it in the same repo', () => {
     const start = vi.spyOn(taskActions, 'start').mockResolvedValue(undefined);
-    expect(within(row(task({ work: [work()], pydanticLead: { running: true } }))).getByText('Pydantic AI lead running')).toBeTruthy();
+    expect(within(row(task({ work: [work()], harnessLead: { harness: 'pydantic-ai', running: true } }))).getByText('Pydantic AI lead running')).toBeTruthy();
     cleanup();
-    const li = row(task({ work: [work()], pydanticLead: { running: false } }));
+    expect(within(row(task({ work: [work()], harnessLead: { harness: 'codex', running: true } }))).getByText('Codex lead running')).toBeTruthy();
+    cleanup();
+    const li = row(task({ work: [work()], harnessLead: { harness: 'codex', running: false } }));
+    expect(within(li).getByText('Codex lead ended')).toBeTruthy();
     fireEvent.click(within(li).getByRole('button', { name: 'Restart lead' }));
-    expect(start).toHaveBeenCalledWith(expect.objectContaining({ id: 'sy-abc123' }), '/code/shop', 'pydantic-ai');
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ id: 'sy-abc123' }), '/code/shop', 'codex');
     cleanup();
-    expect(within(row(task({ work: [work()], pydanticLead: null }))).queryByText(/Pydantic AI lead/)).toBeNull();
-    expect(within(row(task({ work: [work()], pydanticLead: { running: false }, closedAs: 'done' }))).queryByRole('button', { name: 'Restart lead' })).toBeNull();
+    expect(within(row(task({ work: [work()], harnessLead: null }))).queryByText(/ lead (running|ended)/)).toBeNull();
+    expect(within(row(task({ work: [work()], harnessLead: { harness: 'pydantic-ai', running: false }, closedAs: 'done' }))).queryByRole('button', { name: 'Restart lead' })).toBeNull();
     start.mockRestore();
   });
 
