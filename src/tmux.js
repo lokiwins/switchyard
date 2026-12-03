@@ -167,11 +167,13 @@ export function createTmux({ exec = run, locate = () => findOnPath('tmux'), sock
     /**
      * Open a window running your shell in `cwd`, in `session`, starting the
      * session (detached) if it isn't running. The window opens in the
-     * background, so whoever is attached stays where they are. Resolves to
-     * { window, pane } ids.
+     * background, so whoever is attached stays where they are. `env` is set
+     * in the window's environment. Resolves to { window, pane } ids.
+     * @param {{ session: string, name: string, cwd: string, env?: Record<string, string> }} options
      */
-    async newWindow({ session, name, cwd }) {
-      const window = ['-n', name, '-c', cwd, '-P', '-F', NEW_WINDOW_FORMAT];
+    async newWindow({ session, name, cwd, env = {} }) {
+      const variables = Object.entries(env).flatMap(([key, value]) => ['-e', `${key}=${value}`]);
+      const window = [...variables, '-n', name, '-c', cwd, '-P', '-F', NEW_WINDOW_FORMAT];
       const open = async (args) => parseNewWindow(await tmux(args, { fromNewTab: true }));
       const inSession = ['new-window', '-d', '-t', `=${session}:`, ...window];
       const newSession = ['new-session', '-d', '-s', session, ...window];
