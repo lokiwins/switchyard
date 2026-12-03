@@ -22,17 +22,24 @@ export function branchForHubTask(task) {
 
 // What a lead is told besides its task; the tools' own descriptions say the rest.
 const LEAD_NOTE = 'You lead this task: you can hand parts of it to worker agents with switchyard\'s start_worker tool '
-  + '(each gets a subtask of this task, with its own worktree and branch off yours) and check on them with list_workers. '
-  + 'When a worker needs the user, finishes its turn or stops, switchyard tells you in a note in your session (from switchyard, not the user), '
-  + 'so you can end your turn while they work; to wait for them now instead, call wait_for_workers rather than list_workers over and over. '
-  + 'When a worker asks permission and the note says you may answer, allow or deny it with answer_worker, judging it against the task; '
+  + '(each gets a subtask of this task, with its own worktree and branch off yours) and check on them with list_workers. ';
+// A Claude lead hears of its workers in its session (see lead-notes.js); a lead with no session here waits for them.
+const HEARS_NOTES = 'When a worker needs the user, finishes its turn or stops, switchyard tells you in a note in your session (from switchyard, not the user), '
+  + 'so you can end your turn while they work; to wait for them now instead, call wait_for_workers rather than list_workers over and over. ';
+const WAITS = 'To wait for your workers, call wait_for_workers rather than list_workers over and over: it returns when one needs the user, '
+  + 'finishes its turn or stops. ';
+const LEAD_ACTS = 'When a worker asks permission and the note says you may answer, allow or deny it with answer_worker, judging it against the task; '
   + 'deny with a reason, or leave it to the user, when unsure. '
   + 'When one is done, run its checks with run_checks, then merge its branch into yours with merge_worker.';
 
-/** What Claude is told: the title, the notes on one line, then the ticket links to read; and, for a lead, that it leads. */
-export function promptForHubTask(task, { lead = false } = {}) {
+/**
+ * What the agent is told: the title, the notes on one line, then the ticket links to read; and, for a lead, that it leads,
+ * and how it hears of its workers: in its session, or (`hearsNotes` false, a lead with no session here) by waiting for them.
+ */
+export function promptForHubTask(task, { lead = false, hearsNotes = true } = {}) {
   const notes = task.notes.split(/\s*\n\s*/).filter(Boolean).join(' ');
-  const parts = [task.title, notes, task.links.length > 0 && `Tickets: ${task.links.join(' ')}`, lead && LEAD_NOTE].filter(Boolean);
+  const leadNote = lead && `${LEAD_NOTE}${hearsNotes ? HEARS_NOTES : WAITS}${LEAD_ACTS}`;
+  const parts = [task.title, notes, task.links.length > 0 && `Tickets: ${task.links.join(' ')}`, leadNote].filter(Boolean);
   const prompt = parts.join('. ').replace(/\.\.\s/g, '. ');
   if (prompt.length > MAX_PROMPT) throw new ActionError(400, `The task, its notes and links come to more than ${MAX_PROMPT} characters; shorten the notes to start it`);
   return prompt;
@@ -48,11 +55,15 @@ function parentBranch(tasks, task, repos, repoPath) {
 
 // lead: 'outside' — you run the lead yourself (any agent that speaks MCP), with the config file switchyard writes.
 const OUTSIDE = 'outside';
+// lead: 'pydantic-ai' — switchyard runs its Pydantic AI lead, on the model Settings › Leads names (see pydantic-lead.js).
+const PYDANTIC_AI = 'pydantic-ai';
 
-/** Whether to start as the task's lead: true, 'outside', or false when left out. Only a top-level task leads. */
+/** Whether to start as the task's lead: true (Claude), 'pydantic-ai', 'outside', or false when left out. Only a top-level task leads. */
 function parseLead(body, task) {
   const lead = body.lead ?? false;
-  if (typeof lead !== 'boolean' && lead !== OUTSIDE) throw new ActionError(400, `Expected lead to be true, false or "${OUTSIDE}"`);
+  if (typeof lead !== 'boolean' && lead !== OUTSIDE && lead !== PYDANTIC_AI) {
+    throw new ActionError(400, `Expected lead to be true, false, "${PYDANTIC_AI}" or "${OUTSIDE}"`);
+  }
   if (lead && task.parentId) throw new ActionError(400, 'A subtask can\'t lead: workers are one level deep');
   return lead;
 }
@@ -60,13 +71,15 @@ function parseLead(body, task) {
 /**
  * @param {{ taskHub: { list }, newTask: { startTask, makeWorktree? }, rediscover?: () => Promise<unknown>,
  *   getRepos?: () => Promise<object[]>, writeLeadConfig?: ((taskId: string) => Promise<{ mcpConfig: string, settings: string }>) | null,
- *   prepareWorker?: ((taskId: string) => Promise<{ permissionMode?: string, settings?: string }>) | null }} deps
+ *   prepareWorker?: ((taskId: string) => Promise<{ permissionMode?: string, settings?: string }>) | null,
+ *   pydanticLead?: { check: () => Promise<void> } | null }} deps
  *   `getRepos()` gives the repos and their worktrees, to find a parent's branch; `writeLeadConfig(id)` writes
  *   the files a lead starts with and gives their paths, { mcpConfig, settings } (see lead-access.js);
- *   `prepareWorker(id)` gives how a worker starts, { permissionMode?, settings? } (see worker-launch.js).
+ *   `prepareWorker(id)` gives how a worker starts, { permissionMode?, settings? } (see worker-launch.js);
+ *   `pydanticLead` is the Pydantic AI lead New task starts in place of an agent (see pydantic-lead.js).
  */
 export function createHubStarter({
-  taskHub, newTask, rediscover = async () => {}, getRepos = async () => [], writeLeadConfig = null, prepareWorker = null,
+  taskHub, newTask, rediscover = async () => {}, getRepos = async () => [], writeLeadConfig = null, prepareWorker = null, pydanticLead = null,
 }) {
   /** The task's worktree, then its lead config file, and no session: { path, branch, mcpConfig }. The token stays in the file. */
   async function leadFromOutside(task, repo) {
@@ -75,6 +88,17 @@ export function createHubStarter({
     const { mcpConfig } = await writeLeadConfig(task.id);
     await rediscover().catch(() => {});
     return { path: made.path, branch: made.branch, mcpConfig };
+  }
+
+  /** switchyard's Pydantic AI lead in the task's window, with the lead's MCP config; refused first when its model server isn't answering. */
+  async function leadWithPydanticAi(task, repo) {
+    if (!pydanticLead || !writeLeadConfig) throw new ActionError(501, 'Leading with Pydantic AI is not set up');
+    await pydanticLead.check();
+    const prompt = promptForHubTask(task, { lead: true, hearsNotes: false });
+    const { mcpConfig } = await writeLeadConfig(task.id);
+    const started = await newTask.startTask({ repo, branch: branchForHubTask(task), prompt }, { mcpConfig }, { provider: pydanticLead });
+    await rediscover().catch(() => {});
+    return started;
   }
 
   return {
@@ -92,6 +116,7 @@ export function createHubStarter({
       // A subtask started in its parent's repo begins from the parent's branch, so its work can be merged back there.
       const base = task.parentId ? parentBranch(tasks, task, await getRepos(), body.repo) : null;
       if (lead === OUTSIDE) return leadFromOutside(task, body.repo);
+      if (lead === PYDANTIC_AI) return leadWithPydanticAi(task, body.repo);
       const prompt = promptForHubTask(task, { lead });
       const options = lead && writeLeadConfig ? await writeLeadConfig(task.id) : worker && prepareWorker ? await prepareWorker(task.id) : {};
       const started = await newTask.startTask({

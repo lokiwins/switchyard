@@ -61,8 +61,8 @@ export interface HubTask {
   work: Work[];
 }
 
-/** How Start ▾ starts a task: not as lead, as a Claude lead, or with a lead you run yourself. */
-export type Lead = boolean | 'outside';
+/** How Start ▾ starts a task: not as lead, as a Claude lead, as switchyard's Pydantic AI lead, or with a lead you run yourself. */
+export type Lead = boolean | 'pydantic-ai' | 'outside';
 
 /** A task as the page shows it: where it stands, any start under way, its subtasks, and what you've just asked of it. */
 export interface ShownTask extends HubTask {

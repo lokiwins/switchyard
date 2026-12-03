@@ -60,6 +60,14 @@ test('Workers: allowed tools one per line', () => {
   expect(edits.workers).toStrictEqual({ permissionMode: 'acceptEdits', allowedTools: ['Read', 'Bash(npm run lint)'], promptsTo: 'lead' });
 });
 
+test('Leads: the Pydantic AI lead\'s model and its server\'s address, trimmed', () => {
+  const fields = fieldsFromValues(VALUES);
+  expect(fields['leads.pydanticAiModel']).toBe('lmstudio:qwen3.5-9b');
+  expect(fields['leads.serverUrl']).toBe('');
+  const edits = editsFromFields({ ...fields, 'leads.pydanticAiModel': ' ollama:llama3.2 ', 'leads.serverUrl': ' http://10.0.0.5:11434/v1 ' });
+  expect(edits.leads).toStrictEqual({ pydanticAiModel: 'ollama:llama3.2', serverUrl: 'http://10.0.0.5:11434/v1' });
+});
+
 test('the appearance has its fields, and reads back as it was', () => {
   expect(FIELD_NAMES).toEqual(expect.arrayContaining(['appearance.theme', 'appearance.mode', 'appearance.terminal']));
   const appearance = { theme: 'dusk', mode: 'light', terminal: 'one-dark' };

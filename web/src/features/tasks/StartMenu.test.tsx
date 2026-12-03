@@ -27,6 +27,16 @@ describe('StartMenu', () => {
     expect(startWith(/Start as lead/)).toHaveBeenCalledWith('/code/shop', true);
     cleanup();
     expect(startWith(/Lead from outside/)).toHaveBeenCalledWith('/code/shop', 'outside');
+    cleanup();
+    expect(startWith(/Lead with Pydantic AI/)).toHaveBeenCalledWith('/code/shop', 'pydantic-ai');
+  });
+
+  it('says where a Pydantic AI lead\'s model is chosen, and that it runs in the window', () => {
+    render(<StartMenu task={task()} repos={REPOS} parent={null} onStart={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start ▾' }));
+    fireEvent.click(screen.getByRole('radio', { name: /Lead with Pydantic AI/ }));
+    expect(screen.getByRole('radio', { name: /Lead with Pydantic AI/ }).closest('label')?.textContent).toMatch(/Settings › Leads/);
+    expect(screen.getByText(/switchyard tmux session/).textContent).toMatch(/Pydantic AI/);
   });
 
   it('offers no lead choices for a subtask: workers are one level deep', () => {

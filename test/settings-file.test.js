@@ -148,3 +148,9 @@ test('the PR review agent\'s instructions are edited on the page, and left out o
   assert.deepEqual(applyEdits({}, { prReview: { instructions: DEFAULTS.prReview.instructions } }), {});
   assert.deepEqual(applyEdits({}, { prReview: { instructions: 'Review {{pr.url}}.' } }), { prReview: { instructions: 'Review {{pr.url}}.' } });
 });
+
+test('the page edits the Pydantic AI lead\'s model, Settings › Leads', () => {
+  assert.deepEqual(editableSettings({}).leads, { pydanticAiModel: 'ollama:qwen3.5:9b', serverUrl: '' });
+  const next = applyEdits({}, { leads: { pydanticAiModel: 'ollama:llama3.2' } });
+  assert.deepEqual(next.leads, { pydanticAiModel: 'ollama:llama3.2' });
+});

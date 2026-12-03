@@ -146,10 +146,13 @@ export function createTaskStarts({ tmux, onChange, now = Date.now, timers = glob
     timer = null;
   }
 
-  /** Start watching a task's pane, where `command` (the agent's program, claude by default) was typed. */
-  function track({ path, place, pane, command = DEFAULT_COMMAND }) {
+  /**
+   * Start watching a task's pane, where `command` (the agent's program, claude by default) was typed. With `session`
+   * false (a Pydantic AI lead, see pydantic-lead.js), no session will show up: it has started once it keeps running.
+   */
+  function track({ path, place, pane, command = DEFAULT_COMMAND, session = true }) {
     tracked.set(trimSlash(path), {
-      path, place, pane, command, state: 'starting', trust: null, detail: null, startedAt: now(), seenRunning: false, exitedAt: null,
+      path, place, pane, command, session, state: 'starting', trust: null, detail: null, startedAt: now(), seenRunning: false, exitedAt: null,
     });
     startTimer();
   }
@@ -197,9 +200,11 @@ export function createTaskStarts({ tmux, onChange, now = Date.now, timers = glob
    */
   function list(liveSessions) {
     const arrived = new Set(liveSessions.map((s) => trimSlash(s.cwd)));
+    // One with no session has arrived when it was still running at the last look, past the time a failed start takes to show.
+    const settled = (task) => !task.session && task.state !== 'exited' && task.seenRunning && now() - task.startedAt >= NOT_STARTED_MS;
     for (const [key, task] of tracked) {
       const expired = task.state === 'exited' ? now() - task.exitedAt >= EXITED_KEEP_MS : now() - task.startedAt >= GIVE_UP_MS;
-      if (arrived.has(key) || expired) tracked.delete(key);
+      if (arrived.has(key) || settled(task) || expired) tracked.delete(key);
     }
     stopTimerIfIdle();
     return [...tracked.values()].map(({ path, place, state, trust, detail }) => ({ path, place, state, trust, detail }));

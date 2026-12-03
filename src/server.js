@@ -26,6 +26,7 @@ import { CLICKUP_API, createClickUp } from './clickup.js';
 import { createTaskTools } from './task-tools.js';
 import { createTaskHub } from './task-hub.js';
 import { createHubStarter } from './hub-start.js';
+import { createPydanticLead } from './pydantic-lead.js';
 import { deleteHubTask } from './hub-actions.js';
 import { createLeadAccess } from './lead-access.js';
 import { createLeadTools } from './lead-tools.js';
@@ -217,6 +218,8 @@ async function main() {
     getRepos: freshRepos,
     writeLeadConfig: (id) => leadAccess.writeConfig(id),
     prepareWorker: (id) => workerLaunch.prepare(id, config.settings.workers),
+    // Start ▾ › Lead with Pydantic AI: on the model Settings › Leads names, read as each lead starts.
+    pydanticLead: createPydanticLead({ settings: () => config.settings.leads }),
   });
   // Review: a read-only reviewer on a task's worktree, its verdict read back from its transcript (see review.js).
   // `checks` is made below; reviews and leads only need it once asked.

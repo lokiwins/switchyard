@@ -10,8 +10,9 @@ import { CheckField, Field, fieldSelectClass, formClass } from '../../components
  * Start ▾: pick the repo, then Start: the agent on the task in a new
  * worktree, in the switchyard tmux session. A subtask offers its parent's
  * repo first, where it starts from the parent's branch (see src/hub-start.js).
- * A top-level task can start as lead, able to start workers on its subtasks;
- * or be led from outside: its worktree and a lead config file for an agent you
+ * A top-level task can start as lead, able to start workers on its subtasks:
+ * Claude, or switchyard's Pydantic AI lead on the model Settings › Leads names
+ * (see src/pydantic-lead.js); or be led from outside: its worktree and a lead config file for an agent you
  * run yourself (any MCP client), and no session.
  */
 
@@ -21,8 +22,17 @@ const REPO_PREF = 'switchyard.newTaskRepo';
 const LEAD_CHOICES: { lead: Lead; label: string; text: string }[] = [
   { lead: false, label: 'Just this task', text: ': Claude works on it.' },
   { lead: true, label: 'Start as lead', text: ': Claude can start workers on subtasks of this task with switchyard\'s tools.' },
+  { lead: 'pydantic-ai', label: 'Lead with Pydantic AI', text: ': the model in Settings › Leads (local or hosted) leads, with the same tools; its workers are Claude. You talk to it in its window.' },
   { lead: 'outside', label: 'Lead from outside', text: ': no session starts. The task\'s row shows a config file that gives your own agent switchyard\'s lead tools.' },
 ];
+
+const WHERE = 'in a new worktree beside the repo, on a branch that names the task, in the switchyard tmux session.';
+const START_HINTS: Record<string, string> = {
+  false: `Starts Claude on this task ${WHERE}`,
+  true: `Starts Claude on this task ${WHERE}`,
+  'pydantic-ai': `Starts the Pydantic AI lead on this task ${WHERE}`,
+  outside: 'Makes a worktree beside the repo, on a branch that names the task, and starts nothing in it.',
+};
 
 export function StartMenu({ task, repos, parent, onStart }: {
   task: ShownTask;
@@ -62,9 +72,7 @@ export function StartMenu({ task, repos, parent, onStart }: {
           </CheckField>
         ))}
         <MenuActions>
-          <MenuHint>{lead === 'outside'
-            ? 'Makes a worktree beside the repo, on a branch that names the task, and starts nothing in it.'
-            : 'Starts Claude on this task in a new worktree beside the repo, on a branch that names the task, in the switchyard tmux session.'}</MenuHint>
+          <MenuHint>{START_HINTS[String(lead)] ?? START_HINTS.false}</MenuHint>
           <Button type="submit" size="sm">Start</Button>
         </MenuActions>
       </form>

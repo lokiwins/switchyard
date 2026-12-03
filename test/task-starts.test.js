@@ -289,3 +289,27 @@ test('a starting pane is read with wrapped lines joined, so a long command or er
   await starts.tick();
   assert.deepEqual(pane.reads, [{ joined: true }]);
 });
+
+test('a program with no session (a Pydantic AI lead) has started once it has kept running a while, and is dropped then', async () => {
+  const { tmux } = fakePane({ command: 'uv' });
+  let now = 0;
+  const starts = createTaskStarts({ tmux, onChange: () => {}, now: () => now, timers: { setInterval: () => 't', clearInterval: () => {} } });
+  starts.track({ path: '/code/trial-x', place: 'switchyard:trial-x', pane: '%1', command: 'uv', session: false });
+  await starts.tick();
+  assert.equal(starts.list([])[0].state, 'starting', 'just started');
+  now += NOT_STARTED_MS;
+  await starts.tick();
+  assert.deepEqual(starts.list([]), [], 'still running: it started');
+});
+
+test('a program with no session that quits soon after starting has exited', async () => {
+  const { tmux, pane } = fakePane({ command: 'uv' });
+  let now = 0;
+  const starts = createTaskStarts({ tmux, onChange: () => {}, now: () => now, timers: { setInterval: () => 't', clearInterval: () => {} } });
+  starts.track({ path: '/code/trial-x', place: 'switchyard:trial-x', pane: '%1', command: 'uv', session: false });
+  await starts.tick();
+  now += 1000;
+  pane.command = 'zsh';
+  await starts.tick();
+  assert.equal(starts.list([])[0].state, 'exited');
+});
