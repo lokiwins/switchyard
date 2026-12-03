@@ -29,7 +29,11 @@ const claude = {
 };
 const openPr = { number: 5, state: 'OPEN', headRefName: 'feat', title: 'Feat', url: 'https://github.com/acme/web/pull/5', updatedAt: '2026-11-01T00:00:00Z' };
 
-function setup({ synced = true, now = Date.now } = {}) {
+/**
+ * The service over the fake GitHub. `github.checks` is the state a PR's checks fetch answers with,
+ * and `github.head` the PR's last commit as the branch lookup reports it; both can change mid-test.
+ */
+function setup({ synced = true, now = Date.now, github: remote = { checks: 'pending', head: 'aaa111' } } = {}) {
   const calls = { branchPrs: [], details: [], statuses: 0 };
   const tracker = createStatusTracker();
   const service = createStateService({
@@ -40,8 +44,11 @@ function setup({ synced = true, now = Date.now } = {}) {
     // The real tracker, counting how often git status is asked for.
     statusTracker: { ...tracker, statuses: (worktrees) => { calls.statuses += 1; return tracker.statuses(worktrees); } },
     github: {
-      fetchBranchPrs: async (requests) => { calls.branchPrs.push(requests); return { byRepo: { 'acme/web': [openPr] }, errors: [] }; },
-      fetchPrDetails: async (refs) => { calls.details.push(refs); return [{ checks: { state: 'pending' }, mergeStateStatus: 'BLOCKED' }]; },
+      fetchBranchPrs: async (requests) => {
+        calls.branchPrs.push(requests);
+        return { byRepo: { 'acme/web': [{ ...openPr, headRefOid: remote.head }] }, errors: [] };
+      },
+      fetchPrDetails: async (refs) => { calls.details.push(refs); return [{ checks: { state: remote.checks }, mergeStateStatus: 'BLOCKED' }]; },
     },
     prSnapshot: () => ({
       loaded: true,
@@ -121,4 +128,57 @@ test("with only Tasks or Agents open, the PR links they borrow are kept fresh wi
   await new Promise((r) => setTimeout(r, 50));
   close();
   assert.equal(calls.branchPrs.length, before.branchPrs + 1);
+});
+
+/** Move the clock on, build again, and let any background refresh finish. */
+async function rebuildAfter(service, clock, ms) {
+  clock.time += ms;
+  await service.getState();
+  await new Promise((r) => setTimeout(r, 50));
+}
+
+test("another person's PR whose checks have finished isn't asked about again for 10 minutes, while its commit stays the same", async () => {
+  const clock = { time: 2_000_000 };
+  const { service, calls, close } = setup({ synced: false, now: () => clock.time, github: { checks: 'passing', head: 'aaa111' } });
+  await service.getState();
+  assert.equal(calls.details.length, 1);
+  // Past the 90 seconds a running check is rechecked after: finished checks are left alone.
+  await rebuildAfter(service, clock, 2 * 60_000);
+  await rebuildAfter(service, clock, 5 * 60_000);
+  assert.equal(calls.details.length, 1);
+  // Ten minutes on, it looks once more, for a re-run or a branch that fell behind.
+  await rebuildAfter(service, clock, 3 * 60_000 + 1);
+  await waitFor(() => calls.details.length >= 2);
+  close();
+  assert.equal(calls.details.length, 2);
+});
+
+test('checks still running are looked at again after 90 seconds, as before', async () => {
+  const clock = { time: 3_000_000 };
+  const { service, calls, close } = setup({ synced: false, now: () => clock.time, github: { checks: 'pending', head: 'aaa111' } });
+  await service.getState();
+  await rebuildAfter(service, clock, 91_000);
+  await waitFor(() => calls.details.length >= 2);
+  close();
+  assert.equal(calls.details.length, 2);
+});
+
+test('a new commit on the PR gets its checks fetched at once, finished or not', async () => {
+  const clock = { time: 4_000_000 };
+  const remote = { checks: 'passing', head: 'aaa111' };
+  const { service, calls, close } = setup({ synced: false, now: () => clock.time, github: remote });
+  await service.getState();
+  remote.head = 'bbb222';
+  remote.checks = 'pending';
+  // The branch lookup (every minute) brings the new commit; the next build (state is kept 3 s) fetches its checks,
+  // seconds later, well inside the 10 minutes the old commit's finished checks were kept for.
+  await rebuildAfter(service, clock, 61_000);
+  await waitFor(() => calls.branchPrs.length >= 2);
+  await rebuildAfter(service, clock, 4_000);
+  await waitFor(() => calls.details.length >= 2);
+  await new Promise((r) => setTimeout(r, 50));
+  const state = await service.getState();
+  close();
+  assert.equal(calls.details.length, 2);
+  assert.equal(featWorktree(state).pr.checks.state, 'pending');
 });
