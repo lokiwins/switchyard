@@ -24,6 +24,9 @@ const LEADS_DIR = 'leads';
 const SECRET_BYTES = 32;
 const SECRET_PATTERN = /^[0-9a-f]{64}$/;
 const BEARER = /^Bearer (\S+)$/;
+// The leads switchyard runs itself besides Claude, each noted beside its config as <task id>.<harness>.json.
+const PYDANTIC_AI = 'pydantic-ai';
+const HARNESSES = [PYDANTIC_AI];
 
 /** The settings a lead's Claude is started with: every tool of switchyard's MCP server allowed, in any permission mode. */
 export const LEAD_SETTINGS = Object.freeze({ permissions: Object.freeze({ allow: Object.freeze(['mcp__switchyard']) }) });
@@ -102,16 +105,26 @@ export function createLeadAccess({ dir, port, withHooks = (settings) => settings
 
     /**
      * Write the files a lead's Claude starts with: its MCP config (with its token) and its settings.
-     * Resolves to their paths, for `claude --mcp-config` and `--settings`.
+     * Resolves to their paths, for `claude --mcp-config` and `--settings`. With `harness` (a lead switchyard runs
+     * with Pydantic AI), a note of it beside them too, kept while the task is open, so its task shows it.
+     * @param {string} id
+     * @param {{ harness?: string }} [options]
      */
-    async writeConfig(id) {
+    async writeConfig(id, { harness } = {}) {
       if (!TASK_ID.pattern.test(id)) throw new Error('A lead config is for a task id');
+      if (harness !== undefined && !HARNESSES.includes(harness)) throw new Error(`A lead's harness is one of: ${HARNESSES.join(', ')}`);
       const leads = join(dir, LEADS_DIR);
       const mcpConfig = join(leads, `${id}.mcp.json`);
       const settings = join(leads, `${id}.settings.json`);
       await writePrivate(leads, mcpConfig, asJson(mcpConfigFor({ port, token: await tokenFor(id) })));
       await writePrivate(leads, settings, asJson(withHooks(LEAD_SETTINGS)));
+      if (harness) await writePrivate(leads, join(leads, `${id}.${harness}.json`), asJson({ harness }));
       return { mcpConfig, settings };
+    },
+
+    /** The ids of the open tasks led by switchyard's Pydantic AI lead (see pydantic-lead.js), running or not. */
+    async pydanticLeads() {
+      return new Set((await files.pathsOf(PYDANTIC_AI)).keys());
     },
   };
 }

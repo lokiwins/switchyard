@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pillClass } from '../../components/Pill';
 import type { Capabilities } from '../../lib/types';
+import { taskActions } from './actions';
 import { ChecksControl } from './ChecksControl';
 import { TaskGroups } from './TaskGroups';
 import { TaskRow, type RowContext } from './TaskRow';
@@ -58,6 +59,19 @@ describe('TaskRow', () => {
     expect(within(li).getByRole('button', { name: /Copy lead config/ })).toBeTruthy();
     cleanup();
     expect(within(row(task())).queryByText(/Lead config/)).toBeNull();
+  });
+
+  it('says when a Pydantic AI lead is running, and once it has ended offers to restart it in the same repo', () => {
+    const start = vi.spyOn(taskActions, 'start').mockResolvedValue(undefined);
+    expect(within(row(task({ work: [work()], pydanticLead: { running: true } }))).getByText('Pydantic AI lead running')).toBeTruthy();
+    cleanup();
+    const li = row(task({ work: [work()], pydanticLead: { running: false } }));
+    fireEvent.click(within(li).getByRole('button', { name: 'Restart lead' }));
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ id: 'sy-abc123' }), '/code/shop', 'pydantic-ai');
+    cleanup();
+    expect(within(row(task({ work: [work()], pydanticLead: null }))).queryByText(/Pydantic AI lead/)).toBeNull();
+    expect(within(row(task({ work: [work()], pydanticLead: { running: false }, closedAs: 'done' }))).queryByRole('button', { name: 'Restart lead' })).toBeNull();
+    start.mockRestore();
   });
 
   it('shows on the lead\'s own row each worker that needs you, with its prompt\'s controls', () => {

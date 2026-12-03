@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createAgentLimit } from '../src/agent-limit.js';
+import { countAgents, createAgentLimit } from '../src/agent-limit.js';
 
 const limit = (max, running) => createAgentLimit({ maxRunning: () => max, countRunning: async () => running });
 
@@ -27,4 +27,16 @@ test('it isn\'t counted at all when there is no limit', async () => {
   let counted = 0;
   await createAgentLimit({ maxRunning: () => 0, countRunning: async () => { counted += 1; return 0; } }).check();
   assert.equal(counted, 0);
+});
+
+test('countAgents: running sessions, starts on their way, and leads with no session (Pydantic AI), each counted once', () => {
+  const liveSessions = [{ cwd: '/w/a' }, { cwd: '/w/b' }];
+  const starts = [
+    { place: 'switchyard:c', state: 'starting' },
+    { place: 'switchyard:d', state: 'exited' },
+    // A Pydantic AI lead just started is both on its way and running in its window.
+    { place: 'switchyard:lead', state: 'starting' },
+  ];
+  assert.equal(countAgents({ liveSessions, starts, leads: ['switchyard:lead', 'switchyard:other-lead'] }), 5);
+  assert.equal(countAgents({ liveSessions: [], starts: [], leads: [] }), 0);
 });

@@ -65,9 +65,9 @@ export async function tasksPayload({ taskTools, stateService, capabilities }, { 
 
 /** Your own tasks, each with the worktrees working on it (their PRs and sessions), and what the page's buttons can do. */
 export async function hubPayload({
-  taskHub, taskCleanup, stateService, approvals, taskStarts, capabilities, checks, reviews, leadConfigs,
+  taskHub, taskCleanup, stateService, approvals, taskStarts, capabilities, checks, reviews, leadConfigs, pydanticLeads,
 }, { force }) {
-  const [tasks, sessions, configs] = await Promise.all([
+  const [tasks, sessions, configs, pydantic] = await Promise.all([
     taskHub.list(),
     // Rebuilt for each poll (no git status or GitHub calls, so it's quick): a cached copy would be a poll behind,
     // say a PR that came in since. Refresh rescans everything. Without the local picture the tasks still show, with no work.
@@ -76,12 +76,14 @@ export async function hubPayload({
       return { repos: [] };
     }),
     leadConfigs(),
+    // The tasks switchyard's Pydantic AI lead leads, and whether each still runs (see lead-windows.js).
+    pydanticLeads(),
   ]);
   return {
     // Each work line with its latest review (see review.js), the reviewer's session apart from the work's own.
     // And a lead's config file (see lead-access.js): its path, for a lead you run yourself; never what's in it.
     tasks: withReviews(linkHubTasks(tasks, sessions.repos), await reviews.forTasks(tasks, sessions.liveSessions ?? []))
-      .map((task) => ({ ...task, leadConfig: configs.get(task.id) ?? null })),
+      .map((task) => ({ ...task, leadConfig: configs.get(task.id) ?? null, pydanticLead: pydantic.get(task.id) ?? null })),
     // For Start ▾: the repos a task can be started in.
     repos: sessions.repos.map((repo) => ({ name: repo.name, mainPath: repo.mainPath })),
     // For the work's controls (Allow/Deny), and for tasks just started: asking to trust the folder, or quit.

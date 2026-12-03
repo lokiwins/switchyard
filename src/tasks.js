@@ -3,7 +3,7 @@ import { basename, dirname, join } from 'node:path';
 import { branchFromTask } from '../shared/branch-name.ts';
 import { ActionError } from './errors.js';
 import { run } from './exec.js';
-import { TASK_SESSION, runInWindow } from './task-session.js';
+import { TASK_SESSION, freeWindowName, runInWindow } from './task-session.js';
 import { hasControlCharacters, windowNameFor } from './tmux.js';
 import { WORKER_MODES } from './settings.js';
 import { log } from './log.js';
@@ -146,9 +146,9 @@ export function createTaskService({
   }
 
   /** Open the task's window and start the agent in it; on failure, remove the worktree too, so a retry starts clean. */
-  async function startAgent(provider, mainPath, path, name, prompt, options) {
+  async function startAgent(provider, mainPath, path, name, prompt, options, tags) {
     try {
-      return await runInWindow(tmux, { name, cwd: path, command: provider.launchCommand(prompt, options), prompt });
+      return await runInWindow(tmux, { name, cwd: path, command: provider.launchCommand(prompt, options), prompt, tags });
     } catch (error) {
       await rollBack(mainPath, path);
       throw error;
@@ -196,8 +196,9 @@ export function createTaskService({
 
   /**
    * `launch` is how a lead or a worker starts (see hub-start.js): { permissionMode, settings, mcpConfig }; `run.provider`,
-   * a program to run in place of the agent asked for (switchyard's Pydantic AI lead, see pydantic-lead.js).
-   * Both come from switchyard itself, never from the page's body.
+   * a program to run in place of the agent asked for (switchyard's Pydantic AI lead, see pydantic-lead.js), and
+   * `run.tags`, tmux options its window is tagged with (see lead-windows.js). All come from switchyard itself, never
+   * from the page's body.
    */
   async function startTask(body, launch = {}, run = {}) {
     const {
@@ -217,11 +218,35 @@ export function createTaskService({
     await checkBase(repo, base);
 
     await addWorktree(mainPath, path, branch, base);
-    const started = await startAgent(provider, mainPath, path, window, prompt, options);
-    // Watched until its session shows up: it may first ask whether to trust the folder, or quit.
-    starts.track({ path, place: started.place, pane: started.pane, command: provider.command, ...(provider.hasSession === false ? { session: false } : {}) });
+    const started = await startAgent(provider, mainPath, path, window, prompt, options, run.tags);
+    track(provider, path, started);
     return { path, branch, session: TASK_SESSION, window, provider: provider.id };
   }
 
-  return { startTask, makeWorktree };
+  /** Watched until its session shows up (it may first ask whether to trust the folder, or quit), or, with none, while it starts. */
+  function track(provider, path, started) {
+    starts.track({ path, place: started.place, pane: started.pane, command: provider.command, ...(provider.hasSession === false ? { session: false } : {}) });
+  }
+
+  /**
+   * Start `run.provider` (a program switchyard names, as in startTask) again in a worktree that's already there: a
+   * Pydantic AI lead whose window has ended. `run.replace` is its old window ({ window, running }, see lead-windows.js):
+   * refused while it still runs, else closed first. `body.path` comes from switchyard (the task's own worktree).
+   */
+  async function runInWorktree(body, launch = {}, run = {}) {
+    const { path, prompt } = body;
+    const { provider, tags, replace } = run;
+    if (!provider) throw new Error('runInWorktree needs the program to run');
+    if (replace?.running) throw new ActionError(409, `It's still running in the ${replace.place} tmux window; end it there first`);
+    if (!exists(path)) throw new ActionError(404, `${path} isn't there any more`);
+    await limit.check();
+    if (replace) await tmux.killWindow(replace.window);
+    const window = await freeWindowName(tmux, path);
+    const command = provider.launchCommand(prompt, launchOptions(launch));
+    const started = await runInWindow(tmux, { name: window, cwd: path, command, prompt, tags });
+    track(provider, path, started);
+    return { path, session: TASK_SESSION, window, provider: provider.id };
+  }
+
+  return { startTask, makeWorktree, runInWorktree };
 }

@@ -303,3 +303,35 @@ test('ownSocket lives in switchyard\'s folder, unless its path is too long to be
   assert.equal(ownSocket('/Users/me/.config/switchyard'), '/Users/me/.config/switchyard/tmux');
   assert.equal(ownSocket(`/${'x'.repeat(120)}`), null);
 });
+
+test('setWindowOption sets a user option on one window, a tag tmux keeps for as long as the window', async () => {
+  const { exec, calls } = fakeExec();
+  await createTmux({ exec }).setWindowOption('@4', '@switchyard-lead', 'sy-k3x9q2');
+  assert.deepEqual(calls, [['tmux', 'set-option', '-w', '-t', '@4', '@switchyard-lead', 'sy-k3x9q2']]);
+});
+
+test('setWindowOption takes only a window id and a user option', async () => {
+  const { exec, calls } = fakeExec();
+  await rejectsWith(createTmux({ exec }).setWindowOption('switchyard:x', '@a', 'b'), 400);
+  await rejectsWith(createTmux({ exec }).setWindowOption('@4', 'remain-on-exit', 'on'), 400);
+  assert.equal(calls.length, 0);
+});
+
+test('taggedPanes lists a session\'s panes whose window has the option, with what each runs', async () => {
+  const listed = [
+    '@4\tshop-sy-a\t%7\tuv\tsy-aaaaaa',
+    '@5\tshop-sy-b\t%8\tclaude\t',
+    '@6\tshop-sy-c\t%9\tzsh\tsy-cccccc',
+  ].join('\n');
+  const { exec, calls } = fakeExec({ 'list-panes': `${listed}\n` });
+  assert.deepEqual(await createTmux({ exec }).taggedPanes('switchyard', '@switchyard-lead'), [
+    { window: '@4', name: 'shop-sy-a', pane: '%7', command: 'uv', value: 'sy-aaaaaa' },
+    { window: '@6', name: 'shop-sy-c', pane: '%9', command: 'zsh', value: 'sy-cccccc' },
+  ]);
+  assert.deepEqual(calls[0], ['tmux', 'list-panes', '-s', '-t', '=switchyard', '-F', '#{window_id}\t#{window_name}\t#{pane_id}\t#{pane_current_command}\t#{@switchyard-lead}']);
+});
+
+test('taggedPanes is empty when the session or the server is not there', async () => {
+  const { exec } = fakeExec({ 'list-panes': new Error("can't find session: switchyard") });
+  assert.deepEqual(await createTmux({ exec }).taggedPanes('switchyard', '@switchyard-lead'), []);
+});

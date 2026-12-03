@@ -38,3 +38,19 @@ test('runInWindow refuses a command too long to type, before opening a window: t
   );
   assert.deepEqual(tmux.calls, []);
 });
+
+test('runInWindow tags the window before typing the command, so the tag is there as soon as the program runs', async () => {
+  const tmux = { ...fakeTmux() };
+  tmux.setWindowOption = async (window, name, value) => { tmux.calls.push(['tag', window, name, value]); };
+  await runInWindow(tmux, { name: 'shop', cwd: '/w/shop', command: 'uv run lead.py', tags: { '@switchyard-lead': 'sy-k3x9q2' } });
+  assert.deepEqual(tmux.calls.map(([kind]) => kind), ['new-window', 'tag', 'type']);
+  assert.deepEqual(tmux.calls[1], ['tag', '@4', '@switchyard-lead', 'sy-k3x9q2']);
+});
+
+test('runInWindow closes the window again when it can\'t be tagged', async () => {
+  const tmux = { ...fakeTmux() };
+  tmux.setWindowOption = async () => { throw Object.assign(new Error('tmux: boom'), { status: 502 }); };
+  await assert.rejects(runInWindow(tmux, { name: 'shop', cwd: '/w/shop', command: 'uv run lead.py', tags: { '@x': 'y' } }), (error) => error.status === 502);
+  assert.deepEqual(tmux.calls.at(-1), ['kill', '@4']);
+  assert.equal(tmux.calls.some(([kind]) => kind === 'type'), false);
+});

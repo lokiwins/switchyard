@@ -1,5 +1,6 @@
 import { branchFromTask } from '../shared/branch-name.ts';
 import { ActionError } from './errors.js';
+import { LEAD_TAG } from './lead-windows.js';
 import { taskWorktrees, ticketKeys } from './task-links.js';
 
 /*
@@ -69,17 +70,21 @@ function parseLead(body, task) {
 }
 
 /**
- * @param {{ taskHub: { list }, newTask: { startTask, makeWorktree? }, rediscover?: () => Promise<unknown>,
- *   getRepos?: () => Promise<object[]>, writeLeadConfig?: ((taskId: string) => Promise<{ mcpConfig: string, settings: string }>) | null,
+ * @param {{ taskHub: { list }, newTask: { startTask, makeWorktree?, runInWorktree? }, rediscover?: () => Promise<unknown>,
+ *   getRepos?: () => Promise<{ mainPath: string }[]>,
+ *   writeLeadConfig?: ((taskId: string, options?: { harness?: string }) => Promise<{ mcpConfig: string, settings: string }>) | null,
  *   prepareWorker?: ((taskId: string) => Promise<{ permissionMode?: string, settings?: string }>) | null,
- *   pydanticLead?: { check: () => Promise<void> } | null }} deps
- *   `getRepos()` gives the repos and their worktrees, to find a parent's branch; `writeLeadConfig(id)` writes
+ *   pydanticLead?: { check: () => Promise<void> } | null,
+ *   leadWindows?: { list: () => Promise<Map<string, { window: string, running: boolean, place: string }>> } }} deps
+ *   `getRepos()` gives the repos and their worktrees, to find a parent's (or the task's own) branch; `writeLeadConfig(id)` writes
  *   the files a lead starts with and gives their paths, { mcpConfig, settings } (see lead-access.js);
  *   `prepareWorker(id)` gives how a worker starts, { permissionMode?, settings? } (see worker-launch.js);
- *   `pydanticLead` is the Pydantic AI lead New task starts in place of an agent (see pydantic-lead.js).
+ *   `pydanticLead` is the Pydantic AI lead New task starts in place of an agent (see pydantic-lead.js);
+ *   `leadWindows` finds the windows such leads run in (see lead-windows.js).
  */
 export function createHubStarter({
   taskHub, newTask, rediscover = async () => {}, getRepos = async () => [], writeLeadConfig = null, prepareWorker = null, pydanticLead = null,
+  leadWindows = { list: async () => new Map() },
 }) {
   /** The task's worktree, then its lead config file, and no session: { path, branch, mcpConfig }. The token stays in the file. */
   async function leadFromOutside(task, repo) {
@@ -90,13 +95,23 @@ export function createHubStarter({
     return { path: made.path, branch: made.branch, mcpConfig };
   }
 
-  /** switchyard's Pydantic AI lead in the task's window, with the lead's MCP config; refused first when its model server isn't answering. */
+  /**
+   * switchyard's Pydantic AI lead in the task's window, with the lead's MCP config, the window tagged with the task;
+   * refused first when its model server isn't answering. When the task already has its worktree in `repo` (its lead
+   * ended, say), it starts again there, in place of its old window (see tasks.js runInWorktree).
+   */
   async function leadWithPydanticAi(task, repo) {
     if (!pydanticLead || !writeLeadConfig) throw new ActionError(501, 'Leading with Pydantic AI is not set up');
     await pydanticLead.check();
     const prompt = promptForHubTask(task, { lead: true, hearsNotes: false });
-    const { mcpConfig } = await writeLeadConfig(task.id);
-    const started = await newTask.startTask({ repo, branch: branchForHubTask(task), prompt }, { mcpConfig }, { provider: pydanticLead });
+    const repos = (await getRepos()).filter((r) => r.mainPath === repo);
+    const existing = taskWorktrees(task, repos)[0]?.worktree ?? null;
+    if (existing && !newTask.runInWorktree) throw new ActionError(501, 'Starting a lead again in its worktree is not set up');
+    const { mcpConfig } = await writeLeadConfig(task.id, { harness: 'pydantic-ai' });
+    const run = { provider: pydanticLead, tags: { [LEAD_TAG]: task.id } };
+    const started = existing
+      ? await /** @type {Function} */ (newTask.runInWorktree)({ path: existing.path, prompt }, { mcpConfig }, { ...run, replace: (await leadWindows.list()).get(task.id) ?? null })
+      : await newTask.startTask({ repo, branch: branchForHubTask(task), prompt }, { mcpConfig }, run);
     await rediscover().catch(() => {});
     return started;
   }

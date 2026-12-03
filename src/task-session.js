@@ -29,12 +29,13 @@ export async function freeWindowName(tmux, folder) {
  * Open a background window named `name` in `cwd`, with `prompt` (the task,
  * when there is one) in its environment for `command` to read (see
  * PROMPT_WORD in shell.js), and type `command` into its shell. If typing
- * fails, the window is closed again. Resolves to the window as
- * "switchyard:<name>", with its ids.
- * @param {{ newWindow: Function, sendLine: Function, killWindow: Function }} tmux
- * @param {{ name: string, cwd: string, command: string, prompt?: string }} options
+ * fails, the window is closed again. `tags` are user options set on the
+ * window first (see lead-windows.js), so what runs in it can be found again.
+ * Resolves to the window as "switchyard:<name>", with its ids.
+ * @param {{ newWindow: Function, sendLine: Function, killWindow: Function, setWindowOption: Function }} tmux
+ * @param {{ name: string, cwd: string, command: string, prompt?: string, tags?: Record<string, string> }} options
  */
-export async function runInWindow(tmux, { name, cwd, command, prompt }) {
+export async function runInWindow(tmux, { name, cwd, command, prompt, tags = {} }) {
   const bytes = Buffer.byteLength(command);
   if (bytes > MAX_TYPED_BYTES) {
     throw new TmuxError(400, `The command to start it is too long to type (${bytes} bytes; at most ${MAX_TYPED_BYTES})`);
@@ -42,6 +43,7 @@ export async function runInWindow(tmux, { name, cwd, command, prompt }) {
   const env = prompt ? { env: { [PROMPT_VAR]: prompt } } : {};
   const opened = await tmux.newWindow({ session: TASK_SESSION, name, cwd, ...env });
   try {
+    for (const [tag, value] of Object.entries(tags)) await tmux.setWindowOption(opened.window, tag, value);
     await tmux.sendLine(opened.pane, command);
   } catch (error) {
     await tmux.killWindow(opened.window).catch(() => {});

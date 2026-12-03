@@ -18,9 +18,9 @@ export const GIVE_UP_MS = 120_000;
 // How long an exited task stays listed, for the page to say so.
 export const EXITED_KEEP_MS = 30_000;
 
-// What a pane runs when no program is in front: its shell.
+// What a pane runs when no program is in front: its shell (also read by lead-windows.js).
 const SHELLS = new Set(['bash', 'zsh', 'fish', 'sh', 'dash', 'ksh', 'tcsh', 'csh', 'nu', 'login']);
-const isShell = (command) => SHELLS.has(String(command).replace(/^-/, ''));
+export const isShell = (command) => SHELLS.has(String(command).replace(/^-/, ''));
 
 const RULE = /^\s*─{20,}\s*$/;
 // A choice, optionally numbered (older versions), with ❯ on the highlighted one.

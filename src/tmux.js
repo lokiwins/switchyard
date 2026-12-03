@@ -96,6 +96,9 @@ export function findOnPath(command, path = process.env.PATH ?? '') {
   return command;
 }
 
+// A user option: tmux's own options can't be set this way.
+const USER_OPTION = /^@[A-Za-z0-9_-]+$/;
+
 function parseNewWindow(text) {
   const [window, pane] = text.trim().split('\t');
   return { window, pane };
@@ -331,6 +334,32 @@ export function createTmux({ exec = run, locate = () => findOnPath('tmux'), sock
     /** Close a window; closing a session's last window ends the session. */
     async killWindow(window) {
       await tmux(['kill-window', '-t', window]);
+    },
+
+    /** Tag a window with a user option (@name), which tmux keeps for as long as the window. */
+    async setWindowOption(window, name, value) {
+      if (!WINDOW_ID.test(window)) throw new TmuxError(400, 'Expected a tmux window id like @4');
+      if (!USER_OPTION.test(name)) throw new TmuxError(400, 'Expected a user option like @name');
+      await tmux(['set-option', '-w', '-t', window, name, value]);
+    },
+
+    /**
+     * The panes of `session` whose window has the user option `name` set: { window, name, pane, command, value },
+     * `command` being what the pane runs in front. Empty when the session or server isn't there.
+     */
+    async taggedPanes(session, name) {
+      if (!USER_OPTION.test(name)) throw new TmuxError(400, 'Expected a user option like @name');
+      let text;
+      try {
+        text = await exec('tmux', on(['list-panes', '-s', '-t', `=${session}`, '-F', `#{window_id}\t#{window_name}\t#{pane_id}\t#{pane_current_command}\t#{${name}}`]));
+      } catch (error) {
+        if (!tmuxAbsent(error) && !/can't find session/.test(messageOf(error))) log.warn('listing tagged tmux panes', error);
+        return [];
+      }
+      return text.split('\n').flatMap((line) => {
+        const [window, windowName, pane, command, value] = line.split('\t');
+        return value ? [{ window, name: windowName, pane, command, value }] : [];
+      });
     },
 
     /** Close one pane, and what runs in it; its window stays for its other panes. */

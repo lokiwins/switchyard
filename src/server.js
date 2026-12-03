@@ -33,7 +33,8 @@ import { createLeadTools } from './lead-tools.js';
 import { createLeadNotes } from './lead-notes.js';
 import { createMcpEndpoint } from './mcp-endpoint.js';
 import { createWorkerLaunch } from './worker-launch.js';
-import { createAgentLimit } from './agent-limit.js';
+import { countAgents, createAgentLimit } from './agent-limit.js';
+import { createLeadWindows } from './lead-windows.js';
 import { createReviews } from './review.js';
 import { PR_REVIEW_SWEEP_MS, createPrReviews } from './pr-review.js';
 import { defaultStoreDir } from './json-store.js';
@@ -167,12 +168,14 @@ async function main() {
   const sessionsView = { getState: stateService.getSessions };
   // Checked once: install tmux, then restart switchyard to get New task and tmux resumes.
   const tmuxInstalled = await tmux.isInstalled();
-  // Settings › Agents › Most agents running at once: the running sessions, and starts still on their way.
+  // The windows of leads with no session (Pydantic AI), found by the task id they're tagged with.
+  const leadWindows = createLeadWindows({ tmux });
+  // Settings › Agents › Most agents running at once: the running sessions, starts still on their way, and those leads.
   const agentLimit = createAgentLimit({
     maxRunning: () => config.settings.agents.maxRunning,
     countRunning: async () => {
-      const { liveSessions } = await stateService.getSessions({ force: true });
-      return liveSessions.length + taskStarts.list(liveSessions).filter((start) => start.state !== 'exited').length;
+      const [{ liveSessions }, leads] = await Promise.all([stateService.getSessions({ force: true }), leadWindows.running()]);
+      return countAgents({ liveSessions, starts: taskStarts.list(liveSessions), leads });
     },
   });
   const actions = createActionService({
@@ -216,10 +219,11 @@ async function main() {
     newTask: tasks,
     rediscover: stateService.rediscover,
     getRepos: freshRepos,
-    writeLeadConfig: (id) => leadAccess.writeConfig(id),
+    writeLeadConfig: (id, options) => leadAccess.writeConfig(id, options),
     prepareWorker: (id) => workerLaunch.prepare(id, config.settings.workers),
     // Start ▾ › Lead with Pydantic AI: on the model Settings › Leads names, read as each lead starts.
     pydanticLead: createPydanticLead({ settings: () => config.settings.leads }),
+    leadWindows,
   });
   // Review: a read-only reviewer on a task's worktree, its verdict read back from its transcript (see review.js).
   // `checks` is made below; reviews and leads only need it once asked.
@@ -301,6 +305,11 @@ async function main() {
     // The files a lead's or worker's Claude starts with, removed when their task closes (see task-files.js).
     taskFiles: [leadAccess.files, workerLaunch.files],
     leadConfigs: () => leadAccess.configPaths(),
+    // Each task its Pydantic AI lead leads: whether that lead still runs in its window, so the page offers Restart lead.
+    pydanticLeads: async () => {
+      const [ids, windows] = await Promise.all([leadAccess.pydanticLeads(), leadWindows.list()]);
+      return new Map([...ids].map((id) => [id, { running: windows.get(id)?.running ?? false }]));
+    },
   };
   const logError = (label) => (error) => log.warn(label, error);
   const doneTaskSweep = createDoneTaskSweep({
