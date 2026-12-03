@@ -3,6 +3,7 @@
  * on what it's doing or last said (more useful at a glance than your prompt).
  */
 
+import { tmuxPlace } from './paths';
 import type { Capabilities, Detail, Host, LiveSession, ScreenPrompt, Transcript } from './types';
 
 /** What the session words read: a live session, an ended one, or a worktree's last one all have these. */
@@ -113,4 +114,26 @@ export function sessionLabel(session: Pick<LiveSession, 'needsYou' | 'parked' | 
 /** The status dot for a live session. */
 export function sessionDot(session: Pick<LiveSession, 'parked' | 'status'>): string {
   return session.parked ? 'parked' : session.status;
+}
+
+/** The titles two or more of these sessions share: rows that would otherwise read the same. */
+export function sharedTitles(sessions: readonly SessionLike[]): Set<string> {
+  const counts = new Map<string, number>();
+  for (const session of sessions) {
+    const title = sessionTitle(session);
+    counts.set(title, (counts.get(title) ?? 0) + 1);
+  }
+  return new Set([...counts].filter(([, n]) => n > 1).map(([title]) => title));
+}
+
+const STARTED_FORMAT: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+
+/** Where a session runs and when it started: what tells two sessions of the same title apart. */
+export function twinNote(session: Pick<LiveSession, 'pid' | 'host' | 'startedAt'>): string {
+  const { host, startedAt } = session;
+  const where = host?.kind === 'tmux' && host.session && host.windowName
+    ? `in tmux ${tmuxPlace(host)}`
+    : host?.label ? `in ${host.label}` : null;
+  const when = startedAt ? `started ${new Date(startedAt).toLocaleString([], STARTED_FORMAT)}` : null;
+  return [where, when].filter(Boolean).join(' · ') || `pid ${session.pid}`;
 }

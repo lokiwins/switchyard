@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Field, fieldSelectClass } from '../../components/Field';
-import { SessionRow, type RowProps } from './Row';
+import type { LiveSession } from '../../lib/types';
+import { SessionAlerts, SessionRow, type RowProps } from './Row';
 
 afterEach(cleanup);
 
@@ -69,3 +70,19 @@ describe('Field', () => {
   });
 });
 
+
+describe('SessionAlerts', () => {
+  const session = (fields: Partial<LiveSession>): LiveSession => ({
+    sessionId: 's1', pid: 1, cwd: '/tmp', status: 'busy', statusUpdatedAt: 0, stuckAt: 1, lastActivityAt: 1, ...fields,
+  });
+
+  it('says a session waiting on a background command may have hung on it, not that it is working', () => {
+    render(<SessionAlerts session={session({ inBackground: true })} />);
+    expect(screen.getByText(/Stuck\?/).getAttribute('title')).toMatch(/background command/);
+  });
+
+  it('says a working session may be stuck or running something long', () => {
+    render(<SessionAlerts session={session({})} />);
+    expect(screen.getByText(/Stuck\?/).getAttribute('title')).toMatch(/^Working, with nothing new/);
+  });
+});

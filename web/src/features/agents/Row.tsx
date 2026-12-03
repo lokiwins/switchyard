@@ -107,6 +107,8 @@ function DetailLine({ detail, open, onToggle, exited, placed }: {
 
 const thousands = (tokens: number) => `${Math.round(tokens / 1000)}k`;
 
+const STUCK_WORKING = 'Working, with nothing new in its transcript for the time set in Settings › Agents. It may be stuck, or running something long.';
+const STUCK_IN_BACKGROUND = 'Waiting on a background command, with nothing new for the time set in Settings › Agents. The command may have hung, or be something that runs until stopped, such as a server.';
 const ALERT = 'inline-block text-xs leading-xs px-1.5 rounded-full text-amber bg-amber-soft whitespace-nowrap';
 
 /**
@@ -122,8 +124,7 @@ export function SessionAlerts({ session }: { session: LiveSession }) {
   return (
     <span className="flex flex-wrap gap-2">
       {stuck && (
-        <span className={ALERT}
-          title="Working, with nothing new in its transcript for the time set in Settings › Agents. It may be stuck, or running something long.">
+        <span className={ALERT} title={session.inBackground ? STUCK_IN_BACKGROUND : STUCK_WORKING}>
           {'Stuck? '}<LiveTime since={session.lastActivityAt} prefix="last activity " />
         </span>
       )}
