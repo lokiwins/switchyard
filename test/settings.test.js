@@ -257,3 +257,25 @@ test('prReview.instructions: empty, overlong, or with a placeholder switchyard c
     assert.throws(() => parseSettings({ prReview: { instructions } }), (error) => error instanceof SettingsError && message.test(error.message), String(instructions).slice(0, 20));
   }
 });
+
+test('leads.pydanticAiModel: the model a Pydantic AI lead runs, as Pydantic AI names it (provider:model)', () => {
+  assert.equal(parseSettings({}).leads.pydanticAiModel, 'ollama:qwen3.5:9b');
+  for (const model of ['ollama:llama3.2', 'openai:gpt-5.2-mini', 'anthropic:claude-sonnet-5-5', 'ollama:hf.co/org/model:Q4_K_M']) {
+    assert.equal(parseSettings({ leads: { pydanticAiModel: model } }).leads.pydanticAiModel, model);
+  }
+  // It's typed into a shell (quoted), so only plain characters; and it must name a provider.
+  for (const bad of ['', 'qwen3.5', 'ollama:', ':qwen', "ollama:x' && rm -rf ~", 'ollama:a b', 42, `ollama:${'x'.repeat(200)}`]) {
+    assert.throws(() => parseSettings({ leads: { pydanticAiModel: bad } }), /leads.pydanticAiModel/, String(bad));
+  }
+});
+
+test('leads.serverUrl: where the local model server listens, when not where it usually does; another OpenAI-compatible server needs one', () => {
+  assert.equal(parseSettings({}).leads.serverUrl, null);
+  assert.equal(parseSettings({ leads: { serverUrl: 'http://192.168.1.20:1234/v1' } }).leads.serverUrl, 'http://192.168.1.20:1234/v1');
+  assert.equal(parseSettings({ leads: { serverUrl: '' } }).leads.serverUrl, null);
+  for (const bad of ['localhost:1234', 'ftp://x/v1', "http://x/'; rm", 'http://a b', 42]) {
+    assert.throws(() => parseSettings({ leads: { serverUrl: bad } }), /leads.serverUrl/, String(bad));
+  }
+  assert.throws(() => parseSettings({ leads: { pydanticAiModel: 'openai-compatible:qwen3' } }), /leads.serverUrl/);
+  assert.equal(parseSettings({ leads: { pydanticAiModel: 'openai-compatible:qwen3', serverUrl: 'http://localhost:8080/v1' } }).leads.pydanticAiModel, 'openai-compatible:qwen3');
+});

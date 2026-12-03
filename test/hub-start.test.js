@@ -174,3 +174,46 @@ test('a worker (started by its lead) gets the Workers settings: its permission m
   await starter.start({ id: 'sy-child1', repo: '/code/shop', worker: true });
   assert.deepEqual(calls[1], {});
 });
+
+test('Lead with Pydantic AI: the task\'s lead config goes to switchyard\'s Pydantic AI lead, told to wait for its workers, as no notes reach it', async () => {
+  const calls = [];
+  const pydanticLead = { id: 'pydantic-ai', label: 'Pydantic AI', check: async () => { calls.push('checked'); } };
+  const starter = createHubStarter({
+    taskHub: { list: async () => [task()] },
+    newTask: { startTask: async (body, options, given) => { calls.push([body, options, given]); return { path: '/x', branch: body.branch, provider: 'pydantic-ai' }; } },
+    writeLeadConfig: async (id) => ({ mcpConfig: `/cfg/leads/${id}.mcp.json`, settings: `/cfg/leads/${id}.settings.json` }),
+    pydanticLead,
+  });
+  await starter.start({ id: 'sy-k3x9q2', repo: '/code/shop', lead: 'pydantic-ai', provider: 'claude' });
+  assert.equal(calls[0], 'checked', 'its model server is asked first');
+  const [body, options, given] = calls[1];
+  assert.equal(given.provider, pydanticLead);
+  assert.equal(body.provider, undefined, 'the program is switchyard\'s, whatever the request names');
+  assert.deepEqual(options, { mcpConfig: '/cfg/leads/sy-k3x9q2.mcp.json' });
+  assert.match(body.prompt, /start_worker/);
+  assert.match(body.prompt, /wait_for_workers/);
+  assert.doesNotMatch(body.prompt, /a note in your session/);
+});
+
+test('Lead with Pydantic AI is refused when it is not set up, and for a subtask', async () => {
+  const child = task({ id: 'sy-child1', parentId: 'sy-k3x9q2' });
+  const starter = createHubStarter({
+    taskHub: { list: async () => [task(), child] },
+    newTask: { startTask: async () => { throw new Error('not started'); } },
+    writeLeadConfig: async () => ({ mcpConfig: '/m', settings: '/s' }),
+  });
+  await assert.rejects(starter.start({ id: 'sy-k3x9q2', repo: '/code/shop', lead: 'pydantic-ai' }), (error) => error.status === 501);
+  await assert.rejects(starter.start({ id: 'sy-child1', repo: '/code/shop', lead: 'pydantic-ai' }), (error) => error.status === 400);
+});
+
+test('a Pydantic AI lead whose model server isn\'t answering is refused before anything is made', async () => {
+  const made = [];
+  const starter = createHubStarter({
+    taskHub: { list: async () => [task()] },
+    newTask: { startTask: async () => { made.push('started'); return {}; } },
+    writeLeadConfig: async (id) => { made.push(id); return { mcpConfig: '/m', settings: '/s' }; },
+    pydanticLead: { id: 'pydantic-ai', check: async () => { throw Object.assign(new Error('LM Studio is not answering'), { status: 409 }); } },
+  });
+  await assert.rejects(starter.start({ id: 'sy-k3x9q2', repo: '/code/shop', lead: 'pydantic-ai' }), (error) => error.status === 409);
+  assert.deepEqual(made, []);
+});

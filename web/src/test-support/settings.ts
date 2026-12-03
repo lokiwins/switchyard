@@ -10,6 +10,7 @@ export const VALUES = {
   ci: { holdPatterns: ['\\bhold\\b'], stripPrefixes: ['ci/circleci: '] },
   tasks: { autoDeleteDone: true, deleteDoneAfterDays: 14 },
   workers: { permissionMode: 'acceptEdits', allowedTools: ['Bash(npm test)', 'Edit'], promptsTo: 'lead' },
+  leads: { pydanticAiModel: 'lmstudio:qwen3.5-9b', serverUrl: '' },
   providers: { default: 'claude', claude: { enabled: true, program: 'claude', options: '' } },
   checks: { commands: 'billing-api:\n  test: npm test', timeoutMinutes: 10 },
   prReview: { instructions: 'Review {{pr.url}}.\n\n### Output\n- **Verdict:** `Approve` or not' },

@@ -167,9 +167,9 @@ test('every action has a schema for its body, and a body a page sends to try it 
   assert.deepEqual(Object.keys(PAGE_BODIES).sort(), Object.keys(POST_ROUTES).sort());
 });
 
-test('Start takes lead as true or false, or "outside" for a lead you run yourself; nothing else', () => {
+test('Start takes lead as true or false, "pydantic-ai" for switchyard\'s Pydantic AI lead, or "outside" for a lead you run yourself; nothing else', () => {
   const start = ACTION_BODIES['/api/hub/tasks/start'];
-  for (const lead of [true, false, 'outside']) assert.equal(start.safeParse({ id: 't1', repo: '/code/shop', lead }).success, true, String(lead));
+  for (const lead of [true, false, 'pydantic-ai', 'outside']) assert.equal(start.safeParse({ id: 't1', repo: '/code/shop', lead }).success, true, String(lead));
   assert.equal(start.safeParse({ id: 't1', repo: '/code/shop', lead: 'yes' }).success, false);
 });
 

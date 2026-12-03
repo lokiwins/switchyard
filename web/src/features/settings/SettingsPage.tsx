@@ -11,6 +11,7 @@ import { queryClient } from '../../lib/query';
 import { TERMINAL_CHOICES } from '../../../../shared/terminal-themes.ts';
 import { MODES, THEMES } from '../../../../shared/themes.ts';
 import { REVIEW_PLACEHOLDERS } from '../../../../shared/review-instructions.ts';
+import { LOCAL_SERVERS } from '../../../../shared/local-models.ts';
 import type { Nav } from '../../lib/types';
 import { toast } from '../../stores/toast';
 import { editsFromFields, fieldsFromValues, hasChanges, type Fields, type SettingsView } from './form';
@@ -155,6 +156,20 @@ function Sections({ view, saved }: { view: SettingsView; saved: Fields }) {
             hint={<>Claude permission rules, one per line: a tool such as <code>Edit</code>, or what it may run, such as <code>Bash(npm test)</code>. Added to your own Claude settings&apos; rules, not instead of them.</>} />
           <SelectSetting name="workers.promptsTo" label="A worker's other prompts go to" options={WORKER_PROMPTS}
             hint="With the lead first, the lead can allow or deny them with answer_worker, and you can still answer on the dashboard: whichever answers first counts. Review agents' prompts always come to you." />
+        </div>
+      </Panel>
+
+      <Panel id="leads-title" title="Leads">
+        <p className={cx(settingHintClass, 'my-3')}>For Start ▾ › Lead with Pydantic AI on the Tasks page: a lead that isn&apos;t Claude but a model Pydantic AI runs, with the same tools a Claude lead has. It runs in the task&apos;s window with <code>uv</code>; its workers are Claude. Small local models lead poorly; one that calls tools well is needed.</p>
+        <div className={settingRowClass}>
+          <TextSetting name="leads.pydanticAiModel" label="Model"
+            hint={<>Written <code>provider:model</code>. On your machine: {LOCAL_SERVERS.map((server, i) => (
+              <span key={server.id}>{i > 0 && ', '}<code>{server.id}:</code> {server.label}</span>
+            ))}, such as <code>ollama:qwen3.5:9b</code>. Hosted, such as <code>openai:gpt-5.2-mini</code>, its key read from the environment switchyard was started in.</>} />
+          <TextSetting name="leads.serverUrl" label="Model server address"
+            hint={<>Empty for where it usually listens ({LOCAL_SERVERS.filter((server) => server.url).map((server, i) => (
+              <span key={server.id}>{i > 0 && ', '}{server.label} <code>{server.url}</code></span>
+            ))}). Needed for <code>openai-compatible:</code>. switchyard checks it answers before a lead starts.</>} />
         </div>
       </Panel>
 

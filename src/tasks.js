@@ -195,14 +195,15 @@ export function createTaskService({
   }
 
   /**
-   * `launch` is how a lead or a worker starts (see hub-start.js): { permissionMode, settings, mcpConfig }.
-   * It comes from switchyard itself, never from the page's body.
+   * `launch` is how a lead or a worker starts (see hub-start.js): { permissionMode, settings, mcpConfig }; `run.provider`,
+   * a program to run in place of the agent asked for (switchyard's Pydantic AI lead, see pydantic-lead.js).
+   * Both come from switchyard itself, never from the page's body.
    */
-  async function startTask(body, launch = {}) {
+  async function startTask(body, launch = {}, run = {}) {
     const {
       repo: mainPath, branch: chosen, prompt, provider: providerId, base,
     } = parseNewTask(body);
-    const provider = providerId === null ? agents.default : agents.get(providerId);
+    const provider = run.provider ?? (providerId === null ? agents.default : agents.get(providerId));
     const given = launchOptions(launch);
     if (Object.keys(given).length > 0 && !provider.takesLaunchOptions) throw new ActionError(400, `${provider.label} can't be started as a lead or a worker`);
     const settings = provider.takesLaunchOptions && !given.settings ? await defaultSettings() : null;
@@ -218,7 +219,7 @@ export function createTaskService({
     await addWorktree(mainPath, path, branch, base);
     const started = await startAgent(provider, mainPath, path, window, prompt, options);
     // Watched until its session shows up: it may first ask whether to trust the folder, or quit.
-    starts.track({ path, place: started.place, pane: started.pane, command: provider.command });
+    starts.track({ path, place: started.place, pane: started.pane, command: provider.command, ...(provider.hasSession === false ? { session: false } : {}) });
     return { path, branch, session: TASK_SESSION, window, provider: provider.id };
   }
 

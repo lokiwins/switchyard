@@ -1,6 +1,7 @@
 import { MODE_IDS, THEME_IDS } from '../shared/themes.ts';
 import { TERMINAL_IDS } from '../shared/terminal-themes.ts';
 import { DEFAULT_REVIEW_INSTRUCTIONS, unknownPlaceholders } from '../shared/review-instructions.ts';
+import { localServerOf } from '../shared/local-models.ts';
 import { messageOf } from './errors.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -74,6 +75,13 @@ export const DEFAULTS = Object.freeze({
     // first), or only to you. A question in its session is always yours.
     promptsTo: 'lead',
   }),
+  // Start ▾ › Lead with Pydantic AI (see pydantic-lead.js): the model it runs, as Pydantic AI names it, provider:model.
+  // An API model reads its key from the environment switchyard was started in (OPENAI_API_KEY, say).
+  leads: Object.freeze({
+    pydanticAiModel: 'ollama:qwen3.5:9b',
+    // Where a local model's server listens, when not where it usually does (see shared/local-models.ts); '' is the usual.
+    serverUrl: '',
+  }),
   // What every review agent is told (a PR's, see pr-review.js, and a task's, see review.js), with {{change.…}} filled
   // from what it reviews (see shared/review-instructions.ts). Called prReview since PRs were all it reviewed at first.
   prReview: Object.freeze({
@@ -104,6 +112,7 @@ const SECTION_KEYS = {
   checks: ['commands', 'timeoutMinutes'],
   // leadWithoutAsking is no longer used (a lead uses switchyard's tools without asking), but still read, so an older file loads.
   workers: ['permissionMode', 'allowedTools', 'promptsTo', 'leadWithoutAsking'],
+  leads: ['pydanticAiModel', 'serverUrl'],
   prReview: ['instructions'],
   providers: ['default', ...Object.keys(DEFAULTS.providers).filter((key) => key !== 'default')],
 };
@@ -198,6 +207,29 @@ function workerSettings(workers) {
   }
   if (!WORKER_PROMPTS.includes(workers.promptsTo)) fail('workers.promptsTo', `must be one of: ${WORKER_PROMPTS.join(', ')}`);
   return { permissionMode: workers.permissionMode, allowedTools: [...rules], promptsTo: workers.promptsTo };
+}
+
+// A Pydantic AI model name, provider:model, typed (quoted) into a shell: plain characters only, such as ollama:qwen3.5:9b.
+const PYDANTIC_MODEL = /^[a-z][a-z0-9-]*:[A-Za-z0-9._:/@+-]+$/;
+const MAX_MODEL_NAME = 120;
+// A local model server's address, typed (quoted) into a shell too: http(s), plain characters only.
+const SERVER_URL = /^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?(?:\/[A-Za-z0-9._~/-]*)?$/;
+const MAX_SERVER_URL = 200;
+
+function leadSettings(leads) {
+  const model = leads.pydanticAiModel;
+  if (typeof model !== 'string' || model.length > MAX_MODEL_NAME || !PYDANTIC_MODEL.test(model)) {
+    fail('leads.pydanticAiModel', 'must be a Pydantic AI model name, provider:model, such as "ollama:qwen3.5:9b" or "openai:gpt-5.2-mini"');
+  }
+  const serverUrl = leads.serverUrl;
+  if (typeof serverUrl !== 'string' || serverUrl.length > MAX_SERVER_URL || (serverUrl !== '' && !SERVER_URL.test(serverUrl))) {
+    fail('leads.serverUrl', 'must be empty, or an http(s) address such as "http://localhost:1234/v1"');
+  }
+  const local = localServerOf(model);
+  if (local && local.url === null && serverUrl === '') {
+    fail('leads.serverUrl', `must give the address of the server for ${model} (${local.label})`);
+  }
+  return { pydanticAiModel: model, serverUrl: serverUrl || null };
 }
 
 const MAX_INSTRUCTIONS = 20_000;
@@ -396,6 +428,7 @@ export function parseSettings(file = {}) {
     },
     checks: { commands: checkCommands(checks.commands), timeoutMs: checkMinutes * MINUTE_MS },
     workers: workerSettings(section(file, 'workers')),
+    leads: leadSettings(section(file, 'leads')),
     prReview: prReviewSettings(section(file, 'prReview')),
     providers: providers(file),
   };

@@ -299,3 +299,15 @@ test('makeWorktree refuses a folder of that name that is not the task\'s worktre
   await rejectsWith(tasks.makeWorktree({ repo: MAIN, branch: 'sy-1-ship-it', prompt: 'Ship it' }), 409);
   await rejectsWith(setup({ paths: [path] }).tasks.makeWorktree({ repo: MAIN, branch: 'sy-1-ship-it', prompt: 'Ship it' }), 409);
 });
+
+test('startTask runs a program switchyard names (a Pydantic AI lead), not one from the request, and watches it as one with no session', async () => {
+  const { tasks, calls } = setup();
+  const lead = {
+    id: 'pydantic-ai', label: 'Pydantic AI', command: 'uv', takesLaunchOptions: true, hasSession: false,
+    launchCommand: (prompt, { mcpConfig }) => `uv run lead.py --mcp-config ${mcpConfig} "$SWITCHYARD_PROMPT"`,
+  };
+  const result = await tasks.startTask({ repo: MAIN, branch: 'fix/login', prompt: 'Lead it', provider: 'other' }, { mcpConfig: '/cfg/a.mcp.json' }, { provider: lead });
+  assert.equal(result.provider, 'pydantic-ai');
+  assert.deepEqual(calls.find(([kind]) => kind === 'type'), ['type', '%7', 'uv run lead.py --mcp-config /cfg/a.mcp.json "$SWITCHYARD_PROMPT"']);
+  assert.deepEqual(calls.find(([kind]) => kind === 'track')[1], { path: '/w/my-repo-login', place: 'switchyard:my-repo-login', pane: '%7', command: 'uv', session: false });
+});
