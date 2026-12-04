@@ -1,4 +1,4 @@
-import { readdir, stat } from 'node:fs/promises';
+import { readdir, realpath, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { mapLimit, run } from './exec.js';
 import { log } from './log.js';
@@ -104,11 +104,13 @@ export async function discoverRepos(roots) {
   const errors = [];
 
   for (const { dir } of ordered) {
-    if (seenPaths.has(dir)) continue;
+    // git names worktrees by their real paths: a folder reached through a symlink is matched by its real one.
+    if (seenPaths.has(await realpath(dir).catch(() => dir))) continue;
     try {
       const worktrees = await listWorktrees(dir);
       worktrees.forEach((w) => seenPaths.add(w.path));
       const mainPath = worktrees[0]?.path ?? dir;
+      if (repos.some((r) => r.mainPath === mainPath)) continue;
       repos.push({ name: basename(mainPath), mainPath, worktrees });
     } catch (error) {
       errors.push({ source: 'git', message: messageOf(error) });

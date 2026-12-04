@@ -2,6 +2,7 @@ import { accessSync, constants } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { ActionError, messageOf } from './errors.js';
 import { run } from './exec.js';
+import { LOGIN_PATH } from './login-shell.js';
 import { shellQuoteAlways } from './shell.js';
 import { log } from './log.js';
 
@@ -32,13 +33,8 @@ const VIEW_PREFIX = 'switchyard-view-';
 const WINDOW_ID = /^@(\d+)$/;
 const PANE_ID = /^%\d+$/;
 const MAX_WINDOW_NAME = 60;
-// The PATH a new terminal tab starts from. tmux gives a new window the PATH
-// of the tmux command that made it (`-e PATH=` doesn't change that), so that
-// command runs with this one: the window's login shell then builds PATH from
-// your profile, as a new tab does, instead of inheriting switchyard's, which a
-// Node version manager puts its own bin folder (and any old global `claude`
-// in it) at the front of.
-const LOGIN_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
+// tmux gives a new window the PATH of the tmux command that made it (`-e PATH=` doesn't change that), so that
+// command runs with LOGIN_PATH: the window's login shell then builds PATH from your profile, as a new tab does.
 // Escape stops Claude Code's current turn without exiting it.
 const INTERRUPT_KEY = 'Escape';
 // The keys that work a dialog: an option's number, → to its next tab, ↑/↓ to select, Tab to amend.

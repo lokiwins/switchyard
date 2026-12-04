@@ -38,3 +38,17 @@ test('a lead is refused, saying how to get Codex, when it isn\'t installed', asy
   await assert.rejects(missing.check(), (error) => error.status === 409 && /Codex isn't installed/.test(error.message) && /npm install -g @openai\/codex/.test(error.message));
   await createCodexLead({ port: 4499, version: async () => 'codex-cli 0.173.0' }).check();
 });
+
+test('Codex not found by your shell counts as not installed, in zsh\'s words or bash\'s', async () => {
+  for (const said of ['zsh:1: command not found: codex', 'bash: line 1: codex: command not found']) {
+    const missing = createCodexLead({ port: 4499, version: async () => { throw new Error(`/bin/zsh -l -i -c codex --version failed: ${said}`); } });
+    await assert.rejects(missing.check(), (error) => error.status === 409 && /Codex isn't installed/.test(error.message) && /your shell/.test(error.message));
+  }
+});
+
+test('Codex is looked for as its window will run it: codex --version in your login shell', async () => {
+  const ran = [];
+  const lead = createCodexLead({ port: 4499, inLoginShell: async (command) => { ran.push(command); return 'codex-cli 0.173.0'; } });
+  await lead.check();
+  assert.deepEqual(ran, ['codex --version']);
+});
