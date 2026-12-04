@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { ActionError } from './errors.js';
 import { createJsonFile, defaultStoreDir } from './json-store.js';
 import { hasControlCharacters } from './tmux.js';
+import { MAX_NOTES_CHARS } from '../shared/task-limits.ts';
 
 /*
  * Your tasks on the Tasks page: switchyard's own, not a tracker's. Each has
@@ -15,7 +16,6 @@ import { hasControlCharacters } from './tmux.js';
 
 const FILE = 'tasks.json';
 const MAX_TITLE = 200;
-const MAX_NOTES = 10_000;
 const MAX_LINKS = 20;
 const MAX_LINK_LENGTH = 1000;
 const CLOSED_AS = new Set(['done', 'dropped']);
@@ -41,8 +41,8 @@ function parseTitle(value) {
 function parseNotes(value) {
   const notes = typeof value === 'string' ? value.trim() : '';
   // Line breaks are fine in notes; other control characters aren't.
-  if (notes.length > MAX_NOTES || hasControlCharacters(notes.replace(/\r?\n/g, ' '))) {
-    throw bad(`The notes can be up to ${MAX_NOTES} characters of text`);
+  if (notes.length > MAX_NOTES_CHARS || hasControlCharacters(notes.replace(/\r?\n/g, ' '))) {
+    throw bad(`The notes can be up to ${MAX_NOTES_CHARS} characters of text`);
   }
   return notes;
 }

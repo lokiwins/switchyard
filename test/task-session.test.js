@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MAX_TYPED_BYTES, runInWindow } from '../src/task-session.js';
+import { MAX_PROMPT_BYTES } from '../shared/task-limits.ts';
 
 function fakeTmux() {
   const calls = [];
@@ -34,6 +35,17 @@ test('runInWindow refuses a command too long to type, before opening a window: t
   const tmux = fakeTmux();
   await assert.rejects(
     runInWindow(tmux, { name: 'shop', cwd: '/w/shop', command: `claude --settings '/${'x'.repeat(MAX_TYPED_BYTES)}'` }),
+    (error) => error.status === 400 && /too long/.test(error.message),
+  );
+  assert.deepEqual(tmux.calls, []);
+});
+
+test('runInWindow refuses a task too long for tmux, before opening a window', async () => {
+  // tmux refuses a command over about 16 KB ("command too long"); the task's environment rides on new-window.
+  assert.ok(MAX_PROMPT_BYTES < 16_000);
+  const tmux = fakeTmux();
+  await assert.rejects(
+    runInWindow(tmux, { name: 'shop', cwd: '/w/shop', command: 'claude "$SWITCHYARD_PROMPT"', prompt: 'é'.repeat(MAX_PROMPT_BYTES / 2 + 1) }),
     (error) => error.status === 400 && /too long/.test(error.message),
   );
   assert.deepEqual(tmux.calls, []);

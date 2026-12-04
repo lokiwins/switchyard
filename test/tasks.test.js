@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createTaskService, parseNewTask, worktreePathFor } from '../src/tasks.js';
+import { MAX_PROMPT_BYTES } from '../shared/task-limits.ts';
 import { testAgents } from './support/agents.js';
 
 const MAIN = '/w/my-repo';
@@ -66,7 +67,6 @@ test('parseNewTask refuses branch names and prompts that could be read as option
   for (const body of [
     {}, { prompt: 'p' }, { repo: MAIN, branch: '-x', prompt: 'p' }, { repo: MAIN, branch: 'a b', prompt: 'p' }, { repo: MAIN, branch: 'a/', prompt: 'p' },
     { repo: MAIN, branch: 'b', prompt: 'line\nbreak' }, { repo: MAIN, branch: 'b', prompt: '--dangerously-skip-permissions' },
-    { repo: MAIN, branch: 'b', prompt: 'x'.repeat(2001) },
   ]) {
     assert.throws(() => parseNewTask(body), (error) => error.status === 400, JSON.stringify(body));
   }
@@ -74,6 +74,13 @@ test('parseNewTask refuses branch names and prompts that could be read as option
 
 test('worktreePathFor puts the worktree beside the main checkout, named after the last branch segment', () => {
   assert.equal(worktreePathFor({ name: 'my-repo', mainPath: MAIN }, 'fix/login-bug'), '/w/my-repo-login-bug');
+});
+
+test('parseNewTask takes a task as long as its window can hold, counted in bytes', () => {
+  assert.equal(parseNewTask({ repo: MAIN, prompt: 'x'.repeat(MAX_PROMPT_BYTES) }).prompt.length, MAX_PROMPT_BYTES);
+  for (const prompt of ['x'.repeat(MAX_PROMPT_BYTES + 1), 'é'.repeat(Math.ceil((MAX_PROMPT_BYTES + 1) / 2))]) {
+    assert.throws(() => parseNewTask({ repo: MAIN, prompt }), (error) => error.status === 400 && /too long/.test(error.message));
+  }
 });
 
 test('parseNewTask takes an optional agent provider id', () => {

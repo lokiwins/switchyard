@@ -1,5 +1,6 @@
 import { branchFromTask } from '../shared/branch-name.ts';
 import { LEAD_HARNESSES, LEAD_HARNESS_IDS, isLeadHarness } from '../shared/lead-harnesses.ts';
+import { fitsPrompt } from '../shared/task-limits.ts';
 import { ActionError } from './errors.js';
 import { LEAD_TAG } from './lead-windows.js';
 import { taskWorktrees, ticketKeys } from './task-links.js';
@@ -10,8 +11,6 @@ import { taskWorktrees, ticketKeys } from './task-links.js';
  * under it, with the agent told the task.
  */
 
-// New task's limit on what's typed after `claude`.
-const MAX_PROMPT = 2000;
 // A ClickUp task id (as opposed to a custom id like ENG-123): ClickUp reads branches as CU-<id>.
 const CLICKUP_ID = /^[a-z0-9]+$/;
 
@@ -43,7 +42,7 @@ export function promptForHubTask(task, { lead = false, hearsNotes = true } = {})
   const leadNote = lead && `${LEAD_NOTE}${hearsNotes ? HEARS_NOTES : WAITS}${LEAD_ACTS}`;
   const parts = [task.title, notes, task.links.length > 0 && `Tickets: ${task.links.join(' ')}`, leadNote].filter(Boolean);
   const prompt = parts.join('. ').replace(/\.\.\s/g, '. ');
-  if (prompt.length > MAX_PROMPT) throw new ActionError(400, `The task, its notes and links come to more than ${MAX_PROMPT} characters; shorten the notes to start it`);
+  if (!fitsPrompt(prompt)) throw new ActionError(400, 'The task, its notes and links are too long to start it with; shorten the notes');
   return prompt;
 }
 

@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { branchFromTask } from '../shared/branch-name.ts';
+import { fitsPrompt } from '../shared/task-limits.ts';
 import { ActionError } from './errors.js';
 import { run } from './exec.js';
 import { TASK_SESSION, freeWindowName, runInWindow } from './task-session.js';
@@ -10,7 +11,6 @@ import { log } from './log.js';
 
 // git's own check runs too; this keeps names to characters that need no quoting anywhere.
 const BRANCH_PATTERN = /^(?![-./])[A-Za-z0-9._/-]{1,100}(?<![./])$/;
-const MAX_PROMPT_LENGTH = 2000;
 // A branch named after the task gets -2, -3… when taken, up to this.
 const MAX_NAME_TRIES = 20;
 // Fetching the default branch is a nicety; a slow or offline remote shouldn't hold up the task.
@@ -33,9 +33,8 @@ export function parseNewTask(body) {
   const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : '';
   if (typeof repo !== 'string' || !repo) throw new ActionError(400, 'Choose a repository');
   if (!prompt) throw new ActionError(400, 'Say what the task is');
-  if (prompt.length > MAX_PROMPT_LENGTH || hasControlCharacters(prompt) || prompt.startsWith('-')) {
-    throw new ActionError(400, `The task must be one line of text, up to ${MAX_PROMPT_LENGTH} characters, not starting with "-"`);
-  }
+  if (hasControlCharacters(prompt) || prompt.startsWith('-')) throw new ActionError(400, 'The task must be one line of text, not starting with "-"');
+  if (!fitsPrompt(prompt)) throw new ActionError(400, 'The task is too long to start it with; shorten it');
   if (branch && !BRANCH_PATTERN.test(branch)) {
     throw new ActionError(400, 'A branch name uses letters, digits, ".", "_", "-" and "/", and cannot start with "-"');
   }

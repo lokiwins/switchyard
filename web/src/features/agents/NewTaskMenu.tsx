@@ -4,6 +4,7 @@ import { Menu, MenuHint, MenuActions } from '../../components/Menu';
 import { post } from '../../lib/api';
 import { readPref, writePref } from '../../lib/prefs';
 import { BRANCH_INPUT_PATTERN, branchFromTask } from '../../../../shared/branch-name.ts';
+import { MAX_PROMPT_BYTES } from '../../../../shared/task-limits.ts';
 import { pendingTask, startedTask } from '../../lib/pending-tasks';
 import type { AgentsData, Repo } from '../../lib/types';
 import { usePendingStore } from '../../stores/pending';
@@ -21,7 +22,6 @@ import { Field, fieldInputClass, fieldSelectClass, formClass } from '../../compo
 const REPO_PREF = 'switchyard.newTaskRepo';
 // Claude takes a few seconds to register a new session; look again over that time, so it shows as soon as it's there.
 const LOOK_AGAIN_MS = [1500, 3000, 5000, 8000];
-const MAX_TASK_CHARS = 2000;
 const MAX_BRANCH_CHARS = 100;
 
 let nextPendingId = 1;
@@ -80,7 +80,7 @@ function NewTaskForm({ repos, onStarted }: { repos: Repo[]; onStarted: () => voi
         </select>
       </Field>
       <Field label="Task">
-        <input name="prompt" type="text" className={fieldInputClass} required maxLength={MAX_TASK_CHARS} autoComplete="off" placeholder="What should Claude do?"
+        <input name="prompt" type="text" className={fieldInputClass} required maxLength={MAX_PROMPT_BYTES} autoComplete="off" placeholder="What should Claude do?"
           value={fields.prompt} onChange={change('prompt')} />
       </Field>
       <Field label="Branch (optional)">
