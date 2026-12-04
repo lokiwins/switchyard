@@ -53,6 +53,7 @@ import { agentsPayload } from './http/payloads.js';
 import { HOST, createHandler } from './http/handler.js';
 import { log } from './log.js';
 import { messageOf } from './errors.js';
+import { watchTeams } from './agents/claude-teams.js';
 
 // How often to re-read Claude Code's settings for whether the approvals hook is installed.
 const HOOK_CHECK_MS = 10_000;
@@ -343,6 +344,8 @@ async function main() {
     agentFeed.changed();
     reviewsMayHaveMoved();
   }, { onError: logError('watching Claude sessions') });
+  // A team starting, a teammate joining or a team ending doesn't touch the session registry (see claude-teams.js).
+  watchTeams(config.claudeDir, () => agentFeed.changed(), { onError: logError('watching Claude agent teams') });
   // A PR merged or closed takes its review checkout with it.
   function sweepPrReviews() {
     prReviews.sweep()
