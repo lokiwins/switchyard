@@ -2,6 +2,7 @@ import { ActionError, messageOf } from './errors.js';
 import { run } from './exec.js';
 import { attachedSessionIds, taskWorktrees } from './task-links.js';
 import { log } from './log.js';
+import { queueWorktreeChanges } from './worktree-changes.js';
 
 /**
  * What putting a task's work away did: the sessions ended, how many came off the lists, the worktrees removed,
@@ -25,7 +26,7 @@ const isInside = (dir, path) => path === dir || path?.startsWith(`${dir}/`);
 export function createTaskCleanup({
   getState, getSessions, endSession, forgetSessions, git = runGit, now = Date.now,
 }) {
-  const gitIn = (dir, args) => git(['-C', dir, ...args]);
+  const gitIn = queueWorktreeChanges((dir, args) => git(['-C', dir, ...args]));
   // Worktrees waiting for Keep or Delete, by path, until you choose. A restart forgets them, keeping the worktrees.
   const choices = new Map();
 

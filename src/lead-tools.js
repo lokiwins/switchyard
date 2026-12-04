@@ -4,6 +4,7 @@ import { gitReport as readGitReport } from './worker-report.js';
 import { mergeWorkerBranch } from './worker-merge.js';
 import { WAIT, checksOf, waitForChange } from './worker-wait.js';
 import { log } from './log.js';
+import { createKeyedQueue } from './keyed-queue.js';
 
 export { WAIT };
 
@@ -137,16 +138,7 @@ export function createLeadTools({
     return workers;
   }
   // Each lead's starts, one after another, so starts asked for at once can't all pass the limit.
-  const queues = new Map();
-  function oneAtATime(leadId, work) {
-    const run = (queues.get(leadId) ?? Promise.resolve()).then(work);
-    const settled = run.catch(() => {});
-    queues.set(leadId, settled);
-    settled.then(() => {
-      if (queues.get(leadId) === settled) queues.delete(leadId);
-    });
-    return run;
-  }
+  const oneAtATime = createKeyedQueue();
 
   /** The repo a worker starts in: the one named (by name or folder), else the one the lead works in. */
   function workerRepo(lead, repos, named) {
