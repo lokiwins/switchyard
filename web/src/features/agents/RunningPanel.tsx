@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Panel } from '../../components/Panel';
 import { SearchBox } from '../../components/SearchBox';
 import { Segmented } from '../../components/Segmented';
@@ -11,6 +11,7 @@ import { ShowSessionsButton } from './controls/session';
 import { EndedRow } from './EndedRow';
 import { endedWorkers, FILTER_KEYS, FILTERS, locateSession, nestWorkers, pendingShown, runningShown } from './filters';
 import { LiveRow } from './LiveRow';
+import { WorkersList } from './WorkersList';
 import { sessionTitle, sharedTitles } from '../../lib/session-text';
 import { PendingRow } from './PendingRow';
 import { useAgentsUi } from './store';
@@ -37,31 +38,25 @@ function useSettlePending(data: AgentsData, now: number) {
   }, [data, now]);
 }
 
-// A lead's workers, set in under its row with a rule down the side, as a task's subtasks are on the Tasks page.
-const WORKERS_LIST = 'col-span-full mt-2 mb-0 ml-6 pl-3 list-none border-l-2 border-gray-200';
-
 const NO_ENDED: EndedSession[] = [];
 
 /**
  * The running sessions, each lead's workers listed under it (see nestWorkers): the running ones, then the
- * ones that have ended (see endedWorkers), which Recently ended leaves out.
+ * ones that have ended (see endedWorkers), folded, which Recently ended leaves out.
  */
 function SessionList({ sessions, ended, data, className = stackedListClass }: {
   sessions: LiveSession[]; ended: Map<string, EndedSession[]>; data: AgentsData; className?: string;
 }) {
   const approvals = approvalsBySession(data.approvals ?? []);
   const twins = sharedTitles(sessions);
-  const row = (session: LiveSession, workers?: LiveSession[], endedWorkers: EndedSession[] = NO_ENDED) => {
+  const row = (session: LiveSession, workers: LiveSession[] = [], endedWorkers: EndedSession[] = NO_ENDED): ReactNode => {
     const where = locateSession(data.repos, session);
-    const any = (workers?.length ?? 0) + endedWorkers.length > 0;
     return (
       <LiveRow key={session.sessionId} session={session} repoName={where?.repo.name ?? null} worktree={where?.worktree ?? null}
         approvals={approvals.get(session.sessionId) ?? NO_APPROVALS} twin={twins.has(sessionTitle(session))}
-        workers={any && (
-          <ul className={WORKERS_LIST} aria-label={`Workers of ${session.hubTask?.title ?? 'this session'}`}>
-            {workers?.map((worker) => row(worker))}
-            {endedWorkers.map((worker) => <EndedRow key={worker.sessionId} session={worker} caps={data.capabilities} />)}
-          </ul>
+        workers={(
+          <WorkersList lead={session.hubTask?.title ?? 'this session'} running={workers.map((worker) => row(worker))}
+            ended={endedWorkers.map((worker) => <EndedRow key={worker.sessionId} session={worker} caps={data.capabilities} />)} />
         )} />
     );
   };

@@ -1,5 +1,5 @@
 import { replaceEqualDeep } from '@tanstack/react-query';
-import { memo, useState } from 'react';
+import { memo } from 'react';
 import { TrustButtons } from '../agents/controls/session';
 import type { Approval, Capabilities } from '../../lib/types';
 import { taskActions } from './actions';
@@ -11,6 +11,7 @@ import { TaskMenu } from './TaskMenu';
 import type { ShownTask } from './types';
 import { WorkLine } from './WorkLine';
 import { WorkerAsks } from './WorkerAsks';
+import { EndedFold } from '../../components/EndedFold';
 import { Pill } from '../../components/Pill';
 import { Dot } from '../../components/Dot';
 import { CopyButton } from '../../components/CopyButton';
@@ -150,24 +151,13 @@ function HarnessLeadLine({ task, lead, repos }: { task: ShownTask; lead: NonNull
 
 const LEAD_LINE = 'flex items-center gap-2 min-w-0 text-xs text-gray-500 [grid-column:2/-1] max-tablet:[grid-column:1/-1]';
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
-
 /** A task's subtasks; a lead's workers whose sessions have ended fold into one line you click to show them. */
 function Subtasks({ task, subtasks, context }: { task: ShownTask; subtasks: ShownTask[]; context: RowContext }) {
-  const [showEnded, setShowEnded] = useState(false);
-  const ended = subtasks.filter((sub) => sub.state === 'ended');
-  const shown = showEnded ? subtasks : subtasks.filter((sub) => sub.state !== 'ended');
-  const count = plural(ended.length, 'ended worker');
+  const rows = (subs: ShownTask[]) => subs.map((sub) => <TaskRow key={sub.id} task={sub} parent={task} context={context} />);
   return (
     <ul className="[grid-column:1/-1] mt-2 mr-0 mb-0 ml-6 py-0 pr-0 pl-3 list-none border-l-2 border-gray-200" aria-label={`Subtasks of ${task.title}`}>
-      {shown.map((sub) => <TaskRow key={sub.id} task={sub} parent={task} context={context} />)}
-      {ended.length > 0 && (
-        <li className="py-1">
-          <button type="button" className="text-xs text-gray-500 hover:text-gray-900" onClick={() => setShowEnded(!showEnded)}>
-            {showEnded ? `Hide ${count} ▴` : `${count} ▸`}
-          </button>
-        </li>
-      )}
+      {rows(subtasks.filter((sub) => sub.state !== 'ended'))}
+      <EndedFold noun="ended worker">{rows(subtasks.filter((sub) => sub.state === 'ended'))}</EndedFold>
     </ul>
   );
 }
