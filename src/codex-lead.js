@@ -1,5 +1,5 @@
 import { ActionError } from './errors.js';
-import { run } from './exec.js';
+import { runInLoginShell } from './login-shell.js';
 import { mcpUrlFor } from './lead-access.js';
 import { PROMPT_WORD, shellQuoteAlways } from './shell.js';
 import { WAIT } from './worker-wait.js';
@@ -18,8 +18,9 @@ import { WAIT } from './worker-wait.js';
 
 // Extra time Codex gives a tool call beyond wait_for_workers' longest wait, so the wait ends first.
 const WAIT_MARGIN_SECONDS = 60;
-const VERSION_CHECK_MS = 10_000;
 const INSTALL = 'npm install -g @openai/codex (or brew install codex), then sign in with codex login';
+// How a shell, or Node when there's no shell, says there's no such command.
+const NOT_FOUND = /command not found|ENOENT/;
 
 /** A TOML string: JSON's quoting is TOML's for a basic string. */
 const toml = (text) => JSON.stringify(text);
@@ -28,17 +29,23 @@ const override = (key, value) => `-c ${shellQuoteAlways(`mcp_servers.switchyard.
 
 /**
  * A Codex lead, shaped as much like an agent provider (see agents/providers.js) as New task needs to start it.
- * @param {{ port: number, version?: () => Promise<string> }} deps `port` is switchyard's, for its MCP server;
- *   `version()` runs codex --version, to see that Codex is there.
+ * Codex is looked for as its window will run it: in your login shell (see login-shell.js), whose PATH can differ
+ * from switchyard's.
+ * @param {{ port: number, inLoginShell?: (command: string) => Promise<string>, version?: () => Promise<string> }} deps
+ *   `port` is switchyard's, for its MCP server; `version()` runs codex --version, to see that Codex is there.
  */
-export function createCodexLead({ port, version = () => run('codex', ['--version'], { timeout: VERSION_CHECK_MS }) }) {
+export function createCodexLead({
+  port,
+  inLoginShell = (command) => runInLoginShell(command),
+  version = () => inLoginShell('codex --version'),
+}) {
   /** Refuse, saying how to get it, when Codex isn't installed (or doesn't run). */
   async function check() {
     try {
       await version();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (/ENOENT/.test(message)) throw new ActionError(409, `Codex isn't installed, or isn't on switchyard's PATH: ${INSTALL}`);
+      if (NOT_FOUND.test(message)) throw new ActionError(409, `Codex isn't installed, or isn't on your shell's PATH: ${INSTALL}`);
       throw new ActionError(409, `Codex doesn't run (${message})`);
     }
   }
