@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.6.0](https://github.com/lokiwins/switchyard/compare/v0.5.0...v0.6.0) (2026-12-04)
+
+
+### Features
+
+* a Pydantic AI lead can be restarted from its task, and counts toward the agent limit ([#172](https://github.com/lokiwins/switchyard/issues/172)) ([7eac18b](https://github.com/lokiwins/switchyard/commit/7eac18b457a04392cc2ca9bc3b3a5337276bd82c))
+* a session leading a Claude Code agent team lists its teammates under it on the Agents page ([#178](https://github.com/lokiwins/switchyard/issues/178)) ([a73fa86](https://github.com/lokiwins/switchyard/commit/a73fa862bc9b05f98916da9f7922e44b90e1f94d))
+* a task can be led by a model Pydantic AI runs, local or hosted (Start ▾ › Lead with Pydantic AI) ([#170](https://github.com/lokiwins/switchyard/issues/170)) ([a0b7140](https://github.com/lokiwins/switchyard/commit/a0b714021b3688673dfdbbe78635aa9a9cc1131b))
+* a task can be led by Codex (Start ▾ › Lead with Codex) ([#173](https://github.com/lokiwins/switchyard/issues/173)) ([f070caa](https://github.com/lokiwins/switchyard/commit/f070caa7e091ccd4cb2dc72262d48da76302b6c3))
+* an agent team's lead lists its tasks, and each teammate shows whether it's working or idle ([#179](https://github.com/lokiwins/switchyard/issues/179)) ([f4abd3a](https://github.com/lokiwins/switchyard/commit/f4abd3ab4d0d34a8af60fc441c20e03fb3d2c86d))
+
+
+### Bug Fixes
+
+* a session stuck on a background command is flagged, and running sessions with the same title can be told apart ([#171](https://github.com/lokiwins/switchyard/issues/171)) ([055edb8](https://github.com/lokiwins/switchyard/commit/055edb822358dd5c37ab01ca30ea2bc89d32ae59))
+* a task can be started with any notes it can hold, up to what its tmux window takes ([#174](https://github.com/lokiwins/switchyard/issues/174)) ([2293ae3](https://github.com/lokiwins/switchyard/commit/2293ae30aa4584d71181117ab19fc59e0bbfcd42))
+* Codex is looked for in your login shell, as its window runs it; a repo under a symlinked folder is listed once ([#176](https://github.com/lokiwins/switchyard/issues/176)) ([bbb75db](https://github.com/lokiwins/switchyard/commit/bbb75db1205f4f7c6850c3dd590c95149f10e128))
+* the Agents page folds a lead's ended workers into a count, as the Tasks page does ([#175](https://github.com/lokiwins/switchyard/issues/175)) ([618ab80](https://github.com/lokiwins/switchyard/commit/618ab809bc2a3043a03127048f5fb0a67f760bee))
+* worktree changes in one repo take turns, so reviews or tasks started at once can't break each other's checkout ([#177](https://github.com/lokiwins/switchyard/issues/177)) ([0194bbe](https://github.com/lokiwins/switchyard/commit/0194bbef58572fa59378c4e3d347d6f4119b014a))
+
+
+### Performance
+
+* finished checks on another person's PR are rechecked every 10 minutes, not every 90 seconds ([#168](https://github.com/lokiwins/switchyard/issues/168)) ([c892121](https://github.com/lokiwins/switchyard/commit/c8921212f38e703c59d7a236cb8f1b4073480e36))
+
+### Notes
+
+* Run `npm run hook -- install` again to add the agent team hooks to your Claude Code settings, so teams in sessions you start yourself show their tasks and who is working. Sessions switchyard starts get them on their own. Team tasks need `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`.
+
 ## [0.5.0](https://github.com/lokiwins/switchyard/compare/v0.4.1...v0.5.0) (2026-12-03)
 
 
