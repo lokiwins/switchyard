@@ -4,6 +4,7 @@ import * as z from 'zod';
 import { ActionError, messageOf } from './errors.js';
 import { readJsonBody } from './http-body.js';
 import { WAIT } from './worker-wait.js';
+import { MAX_NOTES_CHARS } from '../shared/task-limits.ts';
 
 /*
  * switchyard's MCP server, at /mcp, for a Claude started as a task's lead
@@ -17,7 +18,6 @@ const VERSION = '1';
 // Tool calls are a title and some notes; anything much bigger isn't one.
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_TITLE = 200;
-const MAX_NOTES = 10_000;
 // As long as a reply typed on the dashboard.
 const MAX_MESSAGE = 2000;
 
@@ -28,7 +28,7 @@ const START_WORKER = {
     + 'colleague: the worker sees only those. Its permission prompts go to the user, not to you. When it is done, merge its branch into yours.',
   inputSchema: z.object({
     title: z.string().trim().min(1).max(MAX_TITLE).describe('What the worker should do, in one line'),
-    notes: z.string().max(MAX_NOTES).optional().describe('More detail: what to change, what not to touch, how to know it is done'),
+    notes: z.string().max(MAX_NOTES_CHARS).optional().describe('More detail: what to change, what not to touch, how to know it is done'),
     repo: z.string().max(500).optional().describe('The repository to work in, by name; leave out for the one you are working in'),
   }),
 };

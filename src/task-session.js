@@ -1,4 +1,5 @@
 import { basename } from 'node:path';
+import { MAX_PROMPT_BYTES, fitsPrompt } from '../shared/task-limits.ts';
 import { PROMPT_VAR } from './shell.js';
 import { TmuxError, windowNameFor } from './tmux.js';
 
@@ -40,6 +41,7 @@ export async function runInWindow(tmux, { name, cwd, command, prompt, tags = {} 
   if (bytes > MAX_TYPED_BYTES) {
     throw new TmuxError(400, `The command to start it is too long to type (${bytes} bytes; at most ${MAX_TYPED_BYTES})`);
   }
+  if (prompt && !fitsPrompt(prompt)) throw new TmuxError(400, `The task is too long to start it with (at most ${MAX_PROMPT_BYTES} bytes)`);
   const env = prompt ? { env: { [PROMPT_VAR]: prompt } } : {};
   const opened = await tmux.newWindow({ session: TASK_SESSION, name, cwd, ...env });
   try {

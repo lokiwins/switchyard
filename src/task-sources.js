@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { ActionError } from './errors.js';
 import { firstPrompt, transcriptDirName } from './agents/claude-transcript.js';
+import { MAX_NOTES_CHARS } from '../shared/task-limits.ts';
 
 /*
  * A task made from work already under way: a session on the Agents page, or a
@@ -13,7 +14,6 @@ import { firstPrompt, transcriptDirName } from './agents/claude-transcript.js';
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TITLE = 200;
-const MAX_NOTES = 10_000;
 
 const bad = (message) => new ActionError(400, message);
 
@@ -93,7 +93,7 @@ export function createTaskSources({ claudeDir, getState, isLongLivedBranch }) {
       const title = session?.transcript?.title ?? firstLine(prompt) ?? worktree.branch ?? repo.name;
       return {
         title: clip(title, MAX_TITLE),
-        notes: prompt ? clip(prompt.trim(), MAX_NOTES) : '',
+        notes: prompt ? clip(prompt.trim(), MAX_NOTES_CHARS) : '',
         where: { repoName: repo.name, branch: worktree.branch ?? null, sessionOnly },
       };
     },

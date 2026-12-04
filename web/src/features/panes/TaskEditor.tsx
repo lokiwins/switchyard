@@ -7,6 +7,7 @@ import { usePaneStore, type TaskDraft, type TaskPaneFields } from '../../stores/
 import { toast } from '../../stores/toast';
 import { STATE_LABELS } from '../tasks/task-state';
 import { TicketCard } from './TicketCard';
+import { MAX_NOTES_CHARS } from '../../../../shared/task-limits.ts';
 
 /*
  * A task's details in a glass pane: its title, due day, notes and links, and
@@ -15,7 +16,6 @@ import { TicketCard } from './TicketCard';
  */
 
 const MAX_TITLE_CHARS = 200;
-const MAX_NOTES_CHARS = 10_000;
 
 interface FormText { title: string; dueOn: string; notes: string; links: string }
 

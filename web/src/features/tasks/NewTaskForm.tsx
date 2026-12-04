@@ -4,11 +4,11 @@ import type { HubTask, TaskFields } from './types';
 import { Button } from '../../components/Button';
 import { Field } from '../../components/Field';
 import { cx } from '../../lib/cx';
+import { MAX_NOTES_CHARS } from '../../../../shared/task-limits.ts';
 
 /* The add-a-task form: a title and due day, with notes and links behind "Notes and links"; and Add from ▾. */
 
 const MAX_TITLE_CHARS = 200;
-const MAX_NOTES_CHARS = 10_000;
 const EMPTY = { title: '', dueOn: '', notes: '', links: '' };
 
 // Its boxes: sunken, with a faint ring.

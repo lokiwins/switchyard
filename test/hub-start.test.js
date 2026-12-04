@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { branchForHubTask, createHubStarter, promptForHubTask } from '../src/hub-start.js';
+import { MAX_NOTES_CHARS, MAX_PROMPT_BYTES } from '../shared/task-limits.ts';
 
 const task = (overrides = {}) => ({
   id: 'sy-k3x9q2', title: 'Email a receipt after each charge', notes: '', links: [], closedAs: null, ...overrides,
@@ -23,8 +24,17 @@ test('the prompt is the title, the notes on one line, then the ticket links', ()
   );
 });
 
-test('a prompt too long for New task is refused, saying to shorten the notes', () => {
-  assert.throws(() => promptForHubTask(task({ notes: 'x'.repeat(2000) })), (error) => error.status === 400 && /notes/.test(error.message));
+test('any notes the task can hold can be started, as lead too', () => {
+  const notes = 'x'.repeat(MAX_NOTES_CHARS);
+  assert.ok(promptForHubTask(task({ notes })).includes(notes));
+  assert.ok(promptForHubTask(task({ notes, links: ['https://github.com/o/r/issues/1'] }), { lead: true }).includes(notes));
+});
+
+test('a prompt too long for its window is refused, counted in bytes, saying to shorten the notes', () => {
+  // Each "é" is two bytes: within the notes' character limit, but past the prompt's byte limit.
+  const notes = 'é'.repeat(Math.ceil(MAX_PROMPT_BYTES / 2));
+  assert.ok(notes.length <= MAX_NOTES_CHARS);
+  assert.throws(() => promptForHubTask(task({ notes })), (error) => error.status === 400 && /notes/.test(error.message));
 });
 
 function setup(tasks = [task()], { fail = false } = {}) {
