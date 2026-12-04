@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { ActionError } from './errors.js';
 import { createJsonFile, writePrivateFile } from './json-store.js';
+import { TEAM_EVENTS } from './team-events.js';
 
 /*
  * How each session's last turn went, as Claude Code tells it through hooks,
@@ -14,7 +15,7 @@ import { createJsonFile, writePrivateFile } from './json-store.js';
 
 export const EVENTS_PATH = '/hooks/session-event';
 // SessionEnd hooks get 1.5 s by default; a local POST needs far less, and Claude carries on either way.
-const HOOK_TIMEOUT_SECONDS = 2;
+export const EVENT_HOOK_TIMEOUT_SECONDS = 2;
 const FILE = 'session-events.json';
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_ERROR_LENGTH = 64;
@@ -32,12 +33,12 @@ const EVENTS = {
 const short = (value, max) => (typeof value === 'string' && value ? value.slice(0, max) : null);
 
 // 127.0.0.1, not localhost: the server listens on IPv4 only, and localhost may resolve to ::1.
-const eventsUrl = (port) => `http://127.0.0.1:${port}${EVENTS_PATH}`;
+export const eventsUrl = (port) => `http://127.0.0.1:${port}${EVENTS_PATH}`;
 
-/** The hooks that send each event to this switchyard. */
+/** The hooks that send each event to this switchyard: the turn's, and the agent team's (see team-events.js). */
 export function eventHooks(port) {
-  const matcher = { hooks: [{ type: 'http', url: eventsUrl(port), timeout: HOOK_TIMEOUT_SECONDS }] };
-  return Object.fromEntries(Object.keys(EVENTS).map((event) => [event, [matcher]]));
+  const matcher = { hooks: [{ type: 'http', url: eventsUrl(port), timeout: EVENT_HOOK_TIMEOUT_SECONDS }] };
+  return Object.fromEntries([...Object.keys(EVENTS), ...TEAM_EVENTS].map((event) => [event, [matcher]]));
 }
 
 /** `settings` (a session's own, e.g. its permissions) with the event hooks added beside any it has. */

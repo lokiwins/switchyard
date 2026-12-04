@@ -19,7 +19,7 @@ Four pages share a header nav. Each nav link carries a badge counting what needs
 ### Agents page (`/`, the landing page)
 
 - **Running:** every live Claude Code session, read from `~/.claude/sessions/*.json`. A session counts as running only if its process is alive *and* started when the registry says it did, so a reused process ID can't make a dead session look alive. *Working* and *waiting* sessions come first. *Parked* sessions (idle over a day) collapse behind a toggle.
-- **Agent teams:** a session leading a Claude Code [agent team](https://code.claude.com/docs/en/agent-teams) (an experimental feature, on with `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`) lists its teammates under its row: each one's name, the kind of agent it is, and whether it runs in the lead's terminal or a pane of its own. They're read from the team's `~/.claude/teams/<team>/config.json`, which Claude Code keeps while the lead runs and removes when it exits, and the list updates as teammates join. That file's format isn't documented, so switchyard reads only those few fields and leaves out anything it doesn't recognise.
+- **Agent teams:** a session leading a Claude Code [agent team](https://code.claude.com/docs/en/agent-teams) (an experimental feature, on with `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`) lists its teammates under its row: each one's name, the kind of agent it is, and whether it runs in the lead's terminal or a pane of its own. They're read from the team's `~/.claude/teams/<team>/config.json`, which Claude Code keeps while the lead runs and removes when it exits, and the list updates as teammates join. That file's format isn't documented, so switchyard reads only those few fields and leaves out anything it doesn't recognise. With switchyard's hooks (in the sessions it starts, and in your others once you run `npm run hook -- install`), each teammate also shows whether it's working or idle, and the team's shared task list follows under them: ✓ for a done task, ○ for an open one, with the teammate that has it. Claude Code only has that task list when its task tools are on: newer versions leave them out unless `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` is set. Tasks and states are kept in memory, so after a switchyard restart they show again from the team's next change.
 - **Recently ended:** sessions from the last 7 days that are no longer running, labelled by how their last turn ended:
   - *Interrupted*: the terminal closed mid-turn (an unanswered prompt, a tool call with no result, or a tool result never continued from)
   - *Stopped* (Esc), *Exited* (`/exit`), or *Finished*
@@ -153,7 +153,7 @@ New tabs go into the front iTerm window. If iTerm has no windows, a new window o
 
 ### Answering permission prompts from the page
 
-Claude Code sends each permission prompt to a `PermissionRequest` hook while also showing it in the terminal. Add switchyard's hook to `~/.claude/settings.json` once:
+Claude Code sends each permission prompt to a `PermissionRequest` hook while also showing it in the terminal. Add switchyard's hooks to `~/.claude/settings.json` once (this also adds the agent team hooks: `TaskCreated`, `TaskCompleted`, `TeammateIdle` and `SubagentStart`; run it again after updating switchyard to add any new ones):
 
 ```sh
 npm run hook -- install   # or: remove, status

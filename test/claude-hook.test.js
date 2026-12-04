@@ -3,7 +3,7 @@ import { lstat, mkdtemp, readFile, stat, symlink, writeFile } from 'node:fs/prom
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { HOOK_PATH, hookUrl, isHookInstalled, readClaudeSettings, withHook, withoutHook, writeClaudeSettings } from '../src/claude-hook.js';
+import { HOOK_PATH, hookUrl, installedHooks, isHookInstalled, readClaudeSettings, withHook, withoutHook, writeClaudeSettings } from '../src/claude-hook.js';
 
 const PORT = 4477;
 const entry = { hooks: [{ type: 'http', url: 'http://127.0.0.1:4477/hooks/permission-request', timeout: 3600 }] };
@@ -13,12 +13,17 @@ test('the hook posts to switchyard over 127.0.0.1, which the server listens on',
   assert.equal(hookUrl(PORT), 'http://127.0.0.1:4477/hooks/permission-request');
 });
 
-test('installing adds the hook and keeps every other setting', () => {
+const teamEntry = { hooks: [{ type: 'http', url: 'http://127.0.0.1:4477/hooks/session-event', timeout: 2 }] };
+
+test('installing adds the hooks and keeps every other setting', () => {
   const settings = { model: 'opus', hooks: { PermissionRequest: [{ hooks: [{ type: 'command', command: 'notify' }] }], Stop: [] } };
   const next = withHook(settings, PORT);
   assert.deepEqual(next, {
     model: 'opus',
-    hooks: { PermissionRequest: [{ hooks: [{ type: 'command', command: 'notify' }] }, entry], Stop: [] },
+    hooks: {
+      PermissionRequest: [{ hooks: [{ type: 'command', command: 'notify' }] }, entry], Stop: [],
+      TaskCreated: [teamEntry], TaskCompleted: [teamEntry], TeammateIdle: [teamEntry], SubagentStart: [teamEntry],
+    },
   });
   assert.equal(settings.hooks.PermissionRequest.length, 1, 'the original object is left alone');
   assert.equal(isHookInstalled(next, PORT), true);
@@ -32,6 +37,15 @@ test('installing twice changes nothing', () => {
 
 test('a hook for another port does not count as installed', () => {
   assert.equal(isHookInstalled(withHook({}, 5000), PORT), false);
+});
+
+test('the agent team hooks are installed beside the permission hook, so a team you start shows its tasks; status names each', () => {
+  assert.deepEqual(installedHooks({}, PORT), []);
+  assert.deepEqual(installedHooks(withHook({}, PORT), PORT).sort(), ['PermissionRequest', 'SubagentStart', 'TaskCompleted', 'TaskCreated', 'TeammateIdle']);
+  // An install from before team hooks: installing again adds just those.
+  const old = { hooks: { PermissionRequest: [entry] } };
+  assert.deepEqual(withHook(old, PORT).hooks.PermissionRequest, [entry]);
+  assert.deepEqual(withHook(old, PORT).hooks.TeammateIdle, [teamEntry]);
 });
 
 test('removing takes out only switchyard’s hook', () => {

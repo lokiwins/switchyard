@@ -125,12 +125,15 @@ const fromClaudeCode = (req) => req.headers.origin === undefined && /^applicatio
 
 /**
  * The session event hooks (see session-events.js) of the sessions switchyard starts: a turn started,
- * finished or failed, or the session ended. Answered at once with an empty 200, which changes nothing in Claude.
+ * finished or failed, or the session ended; and the agent team hooks (see team-events.js), there too and in
+ * the user settings when installed. Answered at once with an empty 200, which changes nothing in Claude.
  */
-async function handleSessionEvent(req, res, { sessionEvents }) {
+async function handleSessionEvent(req, res, { sessionEvents, teamEvents }) {
   if (!fromClaudeCode(req)) return sendJson(res, 403, { success: false, error: 'Hook requests come from Claude Code only' });
   try {
-    await sessionEvents.record(await readBody(req, MAX_HOOK_BODY_BYTES, HOOK_BODY));
+    const input = await readBody(req, MAX_HOOK_BODY_BYTES, HOOK_BODY);
+    await sessionEvents.record(input);
+    teamEvents.record(input);
     res.writeHead(200, SECURITY_HEADERS);
     return res.end();
   } catch (error) {

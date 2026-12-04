@@ -1,11 +1,14 @@
 import { chmod, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises';
 import { codeOf } from './errors.js';
 
+import { EVENT_HOOK_TIMEOUT_SECONDS, eventsUrl } from './session-events.js';
+import { TEAM_EVENTS } from './team-events.js';
+
 /*
- * The Claude Code hook that sends permission prompts to switchyard. It lives
- * in Claude Code's user settings, so it applies to every session. When
- * switchyard isn't running the hook can't connect, and Claude Code shows its
- * usual prompt as if the hook weren't there.
+ * The Claude Code hooks switchyard puts in Claude Code's user settings, so they apply to every session:
+ * the one that sends permission prompts to switchyard, and the agent team hooks that tell it a team's
+ * tasks and which teammates are working (see team-events.js). When switchyard isn't running a hook can't
+ * connect, and Claude Code carries on as if it weren't there, showing its usual prompt.
  */
 
 export const HOOK_PATH = '/hooks/permission-request';
@@ -13,34 +16,52 @@ export const HOOK_PATH = '/hooks/permission-request';
 // it only bounds how long a prompt stays answerable from the page.
 // Keep in step with MAX_AGE_MS in approvals.js.
 const HOOK_TIMEOUT_SECONDS = 3600;
-const EVENT = 'PermissionRequest';
+const PERMISSION_EVENT = 'PermissionRequest';
 
 // 127.0.0.1, not localhost: the server listens on IPv4 only, and localhost may resolve to ::1.
 export const hookUrl = (port) => `http://127.0.0.1:${port}${HOOK_PATH}`;
 
-const isOurs = (port) => (hook) => hook?.type === 'http' && hook.url === hookUrl(port);
+/** Each hook switchyard installs: its event, and the one handler it adds for it. */
+const userHooks = (port) => [
+  { event: PERMISSION_EVENT, hook: { type: 'http', url: hookUrl(port), timeout: HOOK_TIMEOUT_SECONDS } },
+  ...TEAM_EVENTS.map((event) => ({ event, hook: { type: 'http', url: eventsUrl(port), timeout: EVENT_HOOK_TIMEOUT_SECONDS } })),
+];
 
+const isOurs = ({ url }) => (hook) => hook?.type === 'http' && hook.url === url;
+const has = (settings, { event, hook }) => (settings.hooks?.[event] ?? []).some((matcher) => (matcher.hooks ?? []).some(isOurs(hook)));
+
+/** The events switchyard's hooks are installed for, in these settings. */
+export function installedHooks(settings, port) {
+  return userHooks(port).filter((spec) => has(settings, spec)).map(({ event }) => event);
+}
+
+/** Whether permission prompts are sent to switchyard. */
 export function isHookInstalled(settings, port) {
-  return (settings.hooks?.[EVENT] ?? []).some((matcher) => (matcher.hooks ?? []).some(isOurs(port)));
+  return installedHooks(settings, port).includes(PERMISSION_EVENT);
 }
 
-/** Settings with switchyard's hook added (unchanged if it's already there). */
+/** Settings with switchyard's hooks added: those missing only (unchanged if all are there). */
 export function withHook(settings, port) {
-  if (isHookInstalled(settings, port)) return settings;
-  const entry = { hooks: [{ type: 'http', url: hookUrl(port), timeout: HOOK_TIMEOUT_SECONDS }] };
-  const hooks = settings.hooks ?? {};
-  return { ...settings, hooks: { ...hooks, [EVENT]: [...(hooks[EVENT] ?? []), entry] } };
+  const missing = userHooks(port).filter((spec) => !has(settings, spec));
+  if (missing.length === 0) return settings;
+  const hooks = missing.reduce((all, { event, hook }) => ({ ...all, [event]: [...(all[event] ?? []), { hooks: [hook] }] }), settings.hooks ?? {});
+  return { ...settings, hooks };
 }
 
-/** Settings with switchyard's hook taken out, and any matcher left empty by that. */
-export function withoutHook(settings, port) {
-  if (!isHookInstalled(settings, port)) return settings;
-  const hooks = settings.hooks ?? {};
-  const matchers = (hooks[EVENT] ?? [])
-    .map((matcher) => ({ ...matcher, hooks: (matcher.hooks ?? []).filter((hook) => !isOurs(port)(hook)) }))
+/** `hooks` with `spec`'s handler taken out, and its event's matchers left empty by that. */
+function withoutOne(hooks, { event, hook }) {
+  const matchers = (hooks[event] ?? [])
+    .map((matcher) => ({ ...matcher, hooks: (matcher.hooks ?? []).filter((h) => !isOurs(hook)(h)) }))
     .filter((matcher) => matcher.hooks.length > 0);
-  const { [EVENT]: _removed, ...others } = hooks;
-  return { ...settings, hooks: matchers.length > 0 ? { ...others, [EVENT]: matchers } : others };
+  const { [event]: _removed, ...others } = hooks;
+  return matchers.length > 0 ? { ...others, [event]: matchers } : others;
+}
+
+/** Settings with switchyard's hooks taken out, and any matcher left empty by that. */
+export function withoutHook(settings, port) {
+  const present = userHooks(port).filter((spec) => has(settings, spec));
+  if (present.length === 0) return settings;
+  return { ...settings, hooks: present.reduce(withoutOne, settings.hooks ?? {}) };
 }
 
 export async function readClaudeSettings(file) {

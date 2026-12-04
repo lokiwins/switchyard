@@ -91,3 +91,18 @@ test('watchTeams tells of a team starting, changing and ending, even when there 
   assert.equal(await changed(() => writeFile(join(claudeDir, 'teams', 'session-1', 'config.json'), JSON.stringify(config({ members: [] })))), true);
   assert.equal(await changed(() => rm(join(claudeDir, 'teams', 'session-1'), { recursive: true })), true);
 });
+
+test('a team with what its hooks told: its tasks, and each teammate\'s state; a roster alone is left as it is', async () => {
+  const { withActivity } = await import('../shared/agent-teams.ts');
+  const team = { name: 'session-1', members: [{ name: 'writer', agentType: null, backend: 'in-process' }, { name: 'checker', agentType: null, backend: 'in-process' }] };
+  assert.deepEqual(withActivity(team, null), team);
+  assert.deepEqual(withActivity(team, {
+    tasks: [{ id: '1', subject: 'Write HELLO.md', owner: 'writer', done: true }],
+    // "Explore" is a plain subagent of the lead's, not a teammate: it isn't shown.
+    teammates: { writer: { state: 'idle', at: 4000 }, Explore: { state: 'working', at: 3000 } },
+  }), {
+    name: 'session-1',
+    members: [{ name: 'writer', agentType: null, backend: 'in-process', state: 'idle' }, { name: 'checker', agentType: null, backend: 'in-process', state: null }],
+    tasks: [{ id: '1', subject: 'Write HELLO.md', owner: 'writer', done: true }],
+  });
+});
