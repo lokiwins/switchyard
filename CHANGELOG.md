@@ -25,6 +25,10 @@
 
 * finished checks on another person's PR are rechecked every 10 minutes, not every 90 seconds ([#168](https://github.com/lokiwins/switchyard/issues/168)) ([c892121](https://github.com/lokiwins/switchyard/commit/c8921212f38e703c59d7a236cb8f1b4073480e36))
 
+### Notes
+
+* Run `npm run hook -- install` again to add the agent team hooks to your Claude Code settings, so teams in sessions you start yourself show their tasks and who is working. Sessions switchyard starts get them on their own. Team tasks need `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`.
+
 ## [0.5.0](https://github.com/lokiwins/switchyard/compare/v0.4.1...v0.5.0) (2026-12-03)
 
 
