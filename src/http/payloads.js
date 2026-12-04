@@ -3,6 +3,7 @@ import { withReviews } from '../review.js';
 import { repoChoices } from '../github-issues.js';
 import { linkHubTasks, linkTasks, sessionHubTasks, tagWorktrees, taskForBranch } from '../task-links.js';
 import { log } from '../log.js';
+import { withActivity } from '../../shared/agent-teams.ts';
 
 // What the pages' GETs and streams carry beyond a service's own answer: the header badges and each page's extras.
 
@@ -37,10 +38,12 @@ export async function agentsPayload(services, data) {
   // Each session's own task (from the Tasks page); a row without one offers to make it.
   const hubTasks = sessionHubTasks(await services.taskHub.list().catch((error) => { log.warn('reading your tasks', error); return []; }), data);
   const withHubTask = (session) => ({ ...session, hubTask: hubTasks[session.sessionId] ?? null });
+  // A lead's team with what its hooks told: its tasks, and which teammates are working.
+  const withTeamActivity = (session) => (session.team ? { ...session, team: withActivity(session.team, services.teamEvents.get(session.sessionId)) } : session);
   return {
     ...data,
     repos: tagWorktrees(data.repos, tasks),
-    liveSessions: data.liveSessions.map(withHubTask),
+    liveSessions: data.liveSessions.map((session) => withTeamActivity(withHubTask(session))),
     endedSessions: data.endedSessions.map((session) => ({ ...withHubTask(session), task: taskForBranch(tasks, session.branch) })),
     approvals: services.approvals.pending(),
     // Tasks from New task whose session hasn't shown up: asking to trust the folder, or quit.

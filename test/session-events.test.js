@@ -10,9 +10,14 @@ const OTHER = '22222222-2222-4222-8222-222222222222';
 const freshDir = () => mkdtempSync(join(tmpdir(), 'sy-events-'));
 const hook = (event, extra = {}) => ({ session_id: ID, hook_event_name: event, cwd: '/w', transcript_path: '/t.jsonl', ...extra });
 
-test('the hooks send the turn and session events to switchyard, over HTTP, quickly', () => {
+test('sessions switchyard starts send their agent team events too', () => {
   const hooks = eventHooks(4477);
-  assert.deepEqual(Object.keys(hooks).sort(), ['SessionEnd', 'Stop', 'StopFailure', 'UserPromptSubmit']);
+  for (const event of ['TaskCreated', 'TaskCompleted', 'TeammateIdle', 'SubagentStart']) assert.ok(hooks[event], event);
+});
+
+test('the hooks send the turn, session and agent team events to switchyard, over HTTP, quickly', () => {
+  const hooks = eventHooks(4477);
+  assert.deepEqual(Object.keys(hooks).sort(), ['SessionEnd', 'Stop', 'StopFailure', 'SubagentStart', 'TaskCompleted', 'TaskCreated', 'TeammateIdle', 'UserPromptSubmit']);
   for (const matchers of Object.values(hooks)) {
     assert.deepEqual(matchers, [{ hooks: [{ type: 'http', url: `http://127.0.0.1:4477${EVENTS_PATH}`, timeout: 2 }] }]);
   }

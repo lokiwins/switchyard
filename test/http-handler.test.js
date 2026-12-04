@@ -470,3 +470,13 @@ test("a session event hook from Claude Code is recorded and answered with an emp
   });
   assert.deepEqual(calls.filter((c) => c.call === 'sessionEvents.record').map((c) => c.args[0]), [event]);
 });
+
+test('an agent team hook goes to the team events as well as the session events', async () => {
+  const { services, calls } = fakeServices({ 'sessionEvents.record': async () => {}, 'teamEvents.record': () => {} });
+  const event = { hook_event_name: 'TeammateIdle', session_id: '0b8e2f6a-1c3d-4e5f-8a9b-0c1d2e3f4a5b', teammate_name: 'writer' };
+  await withServer(services, async ({ send }) => {
+    const res = await send({ method: 'POST', path: '/hooks/session-event', headers: { 'Content-Type': 'application/json' }, body: event });
+    assert.equal(res.status, 200);
+  });
+  assert.deepEqual(calls.filter((c) => c.call === 'teamEvents.record').map((c) => c.args[0]), [event]);
+});

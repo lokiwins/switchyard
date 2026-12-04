@@ -54,6 +54,7 @@ import { HOST, createHandler } from './http/handler.js';
 import { log } from './log.js';
 import { messageOf } from './errors.js';
 import { watchTeams } from './agents/claude-teams.js';
+import { createTeamEvents } from './team-events.js';
 
 // How often to re-read Claude Code's settings for whether the approvals hook is installed.
 const HOOK_CHECK_MS = 10_000;
@@ -135,6 +136,8 @@ async function main() {
     },
   });
   sessionEvents.load().catch((error) => log.warn('reading session events', error));
+  // What agent teams' hooks tell of their tasks and teammates (see team-events.js), shown under each lead.
+  const teamEvents = createTeamEvents({ onChange: () => agentFeed.changed() });
   // Made below; a session changing tells open PR pages when it may be a review agent's (see pr-review.js).
   /** @type {ReturnType<typeof createPrReviews>} Made below: the callbacks that use it run once it is. */
   let prReviews;
@@ -307,7 +310,7 @@ async function main() {
   });
   const sessionGraphs = createSessionGraphs({ claudeDir: config.claudeDir, home: homedir() });
   const services = {
-    sessionGraphs, sessionRemoval, taskCleanup, checks, stateService, prService, actions, tasks, taskStarts, taskTools, taskHub, taskSources, hubStarter, ticketDetails, githubIssues, liveTerminals, cleanup, approvals, hookInstalled, capabilities, settingsService, mcpEndpoint, reviews, prReviews, sessionEvents, port: config.port,
+    sessionGraphs, sessionRemoval, taskCleanup, checks, stateService, prService, actions, tasks, taskStarts, taskTools, taskHub, taskSources, hubStarter, ticketDetails, githubIssues, liveTerminals, cleanup, approvals, hookInstalled, capabilities, settingsService, mcpEndpoint, reviews, prReviews, sessionEvents, teamEvents, port: config.port,
     // The files a lead's or worker's Claude starts with, removed when their task closes (see task-files.js).
     taskFiles: [leadAccess.files, workerLaunch.files],
     leadConfigs: () => leadAccess.configPaths(),
