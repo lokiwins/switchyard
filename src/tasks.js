@@ -8,6 +8,7 @@ import { TASK_SESSION, freeWindowName, runInWindow } from './task-session.js';
 import { hasControlCharacters, windowNameFor } from './tmux.js';
 import { WORKER_MODES } from './settings.js';
 import { log } from './log.js';
+import { queueWorktreeChanges } from './worktree-changes.js';
 
 // git's own check runs too; this keeps names to characters that need no quoting anywhere.
 const BRANCH_PATTERN = /^(?![-./])[A-Za-z0-9._/-]{1,100}(?<![./])$/;
@@ -71,7 +72,7 @@ export function createTaskService({
   // The settings file a session with none of its own starts with: switchyard's session event hooks (see session-events.js).
   defaultSettings = async () => /** @type {string | null} */ (null),
 }) {
-  const gitIn = (dir, args, options) => git(['-C', dir, ...args], options);
+  const gitIn = queueWorktreeChanges((dir, args, options) => git(['-C', dir, ...args], options));
 
   async function refExists(dir, ref) {
     try {

@@ -13,6 +13,7 @@ import { freeWindowName, runInWindow } from './task-session.js';
 import { log } from './log.js';
 import { DEFAULT_SETTINGS } from './settings.js';
 import { underWorkers } from './worker-launch.js';
+import { queueWorktreeChanges } from './worktree-changes.js';
 
 /*
  * PR review: a read-only Claude reviews a pull request that asks for your
@@ -116,7 +117,7 @@ export function createPrReviews({
   const instructionsFile = (ref) => join(dir, 'pr-reviews', `${ref.repo.replace('/', '__')}-${ref.number}.md`);
   // The last review's report, for a re-review of the commits since it.
   const previousFile = (ref) => join(dir, 'pr-reviews', `${ref.repo.replace('/', '__')}-${ref.number}.previous.md`);
-  const git = (cwd, args) => run('git', ['-C', cwd, ...args], { env: { ...process.env, ...gitEnv }, timeout: 120_000 });
+  const git = queueWorktreeChanges((cwd, args) => run('git', ['-C', cwd, ...args], { env: { ...process.env, ...gitEnv }, timeout: 120_000 }));
 
   // The reviews, by "owner/name#number": { repo, number, path, sessionId, startedAt, headSha }. Read once, then kept here.
   /** @type {Record<string, any> | null} */

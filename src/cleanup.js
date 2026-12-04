@@ -1,5 +1,6 @@
 import { ActionError, messageOf } from './errors.js';
 import { run } from './exec.js';
+import { queueWorktreeChanges } from './worktree-changes.js';
 
 /*
  * "Clean up" for a worktree whose PR is merged or closed: remove the worktree
@@ -26,7 +27,7 @@ function findWorktree(state, path) {
 }
 
 export function createCleanupService({ stateService, git = runGit }) {
-  const gitIn = (dir, args) => git(['-C', dir, ...args]);
+  const gitIn = queueWorktreeChanges((dir, args) => git(['-C', dir, ...args]));
 
   async function isAncestor(dir, commit, of) {
     try {
