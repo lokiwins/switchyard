@@ -1,3 +1,4 @@
+import type { AgentTeam } from '../../../shared/agent-teams.ts';
 /* What /api/agents sends (see src/server.js agentsPayload), as far as the pages read it. */
 
 export type HostKind = 'tmux' | 'terminal' | 'editor' | 'app';
@@ -71,6 +72,8 @@ export interface LiveSession {
   lastActivityAt?: number | null;
   contextHigh?: boolean;
   resumeCommand?: string;
+  /** The Claude Code agent team it leads, if any. */
+  team?: AgentTeam | null;
 }
 
 export interface EndedSession {

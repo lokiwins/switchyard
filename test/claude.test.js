@@ -88,6 +88,26 @@ test('liveSessions keeps only running processes and finds prompts beyond the tai
   assert.equal(sessions[0].transcript.lastPrompt, 'héllo — find me');
 });
 
+test('liveSessions gives a team\'s lead its team, read from Claude Code\'s teams folder; others have none', async () => {
+  const claudeDir = await makeClaudeDir();
+  const cwd = '/tmp/team.repo';
+  await writeFile(join(claudeDir, 'sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: 'lead-1', cwd, status: 'busy' }));
+  await mkdir(join(claudeDir, 'teams', 'session-lead-1'), { recursive: true });
+  await writeFile(join(claudeDir, 'teams', 'session-lead-1', 'config.json'), JSON.stringify({
+    name: 'session-lead-1', leadSessionId: 'lead-1', leadAgentId: 'team-lead@session-lead-1',
+    members: [
+      { agentId: 'team-lead@session-lead-1', name: 'team-lead', agentType: 'team-lead', backendType: 'in-process' },
+      { agentId: 'writer@session-lead-1', name: 'writer', agentType: 'general-purpose', backendType: 'in-process' },
+    ],
+  }));
+  const [lead] = await createClaudeProvider({ claudeDir }).liveSessions();
+  assert.deepEqual(lead.team, { name: 'session-lead-1', members: [{ name: 'writer', agentType: 'general-purpose', backend: 'in-process' }] });
+
+  const plain = await makeClaudeDir();
+  await writeFile(join(plain, 'sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: 'solo', cwd, status: 'busy' }));
+  assert.equal((await createClaudeProvider({ claudeDir: plain }).liveSessions())[0].team, null);
+});
+
 test('latestSession returns the newest transcript for a directory, or null', async () => {
   const claudeDir = await makeClaudeDir();
   const cwd = '/tmp/repo';

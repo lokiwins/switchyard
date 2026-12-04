@@ -12,6 +12,7 @@ import { parseScreenPrompt } from './screen-prompt.js';
 import { log } from '../log.js';
 import { createIdleMap } from '../idle-map.js';
 import { codeOf } from '../errors.js';
+import { readTeams } from './claude-teams.js';
 
 export { summarizeTranscript, transcriptDirName } from './claude-transcript.js';
 
@@ -136,6 +137,7 @@ export function createClaudeProvider({
   const sessionsDir = join(claudeDir, 'sessions');
   const projectsDir = join(claudeDir, 'projects');
   const plansDir = join(claudeDir, 'plans');
+  const teamsDir = join(claudeDir, 'teams');
 
   const detectHosts = createHostDetector({ listTmuxPanes });
   // Each session's process start time, asked of ps only for new pids (see process.js).
@@ -210,7 +212,7 @@ export function createClaudeProvider({
   /** Sessions whose process is still running, enriched from their transcripts. */
   async function liveSessions() {
     const entries = await runningEntries();
-    const hosts = await detectHosts(entries.map((entry) => entry.pid));
+    const [hosts, teams] = await Promise.all([detectHosts(entries.map((entry) => entry.pid)), readTeams(teamsDir)]);
     const sessions = await Promise.all(entries.map(async (entry) => ({
       pid: entry.pid,
       sessionId: entry.sessionId,
@@ -228,6 +230,8 @@ export function createClaudeProvider({
       host: hosts.get(entry.pid) ?? null,
       resumeCommand: resumeHere(entry.cwd, entry.sessionId),
       transcript: await summarize(transcriptPath(entry.cwd, entry.sessionId)),
+      // The agent team it leads, if any (see claude-teams.js).
+      team: teams.get(entry.sessionId) ?? null,
     })));
     return Promise.all(sessions.map(async (session) => {
       const prompt = await readScreenPrompt(session, readScreen);

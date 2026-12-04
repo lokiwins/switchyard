@@ -11,6 +11,7 @@ import { TaskFromWork } from '../panes/TaskFromWork';
 import { EndMenu, GraphLink, JumpButton, StopButton } from './controls/session';
 import { SessionRow, StatusBadge, TrackerLink, WhereLabel } from './Row';
 import { useAgentsUi } from './store';
+import { TeamList } from './TeamList';
 
 function tone(session: LiveSession) {
   if (session.status === 'busy') return 'green';
@@ -50,7 +51,7 @@ export function LiveRow({ session, repoName, worktree, approvals, workers = null
       onDetailToggle={() => toggleDetail(session.sessionId)}
       since={session.statusUpdatedAt}
       timeHint={`${sessionLabel(session)} since ${new Date(session.statusUpdatedAt).toLocaleString()}`}
-      nested={workers}
+      nested={(session.team?.members.length ?? 0) > 0 ? <><TeamList lead={sessionTitle(session)} team={session.team} />{workers}</> : workers}
       actions={(
         <>
           <ApprovalButtons approvals={approvals} session={session} />
