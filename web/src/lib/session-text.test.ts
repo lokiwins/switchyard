@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { answerElsewhere, canShowTerminalSessions, foldsWhenParked, sessionDetail, sessionTitle, sharedTitles, twinNote } from './session-text';
+import { answerElsewhere, canShowTerminalSessions, failedTurnHint, foldsWhenParked, sessionDetail, sessionLabel, sessionTitle, sharedTitles, twinNote } from './session-text';
 import type { LiveSession, Transcript } from './types';
 
 /** A host as the server sends it, nulls and all. */
@@ -114,4 +114,15 @@ test('twinNote says where a session runs and when it started: what tells two of 
   expect(twinNote(inTmux)).toContain(new Date(startedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }));
   expect(twinNote(live({ host: { kind: 'app', label: 'Claude desktop' } satisfies HostFixture }))).toBe('in Claude desktop');
   expect(twinNote(live({ pid: 4242 }))).toBe('pid 4242');
+});
+
+test('a running session whose last turn stopped on an API error reads Failed, and says which error', () => {
+  const failed = live({ status: 'idle' }, { endState: 'failed', endError: 'rate_limit' });
+  expect(sessionLabel(failed)).toBe('Failed');
+  expect(failedTurnHint(failed)).toBe('The last turn stopped on an API error: rate limit');
+  // Working again (you sent another prompt), or waiting on a question: the error is behind it.
+  expect(sessionLabel(live({ status: 'busy' }, { endState: 'failed' }))).toBe('Working');
+  expect(sessionLabel(live({ status: 'idle', needsYou: true }, { endState: 'failed' }))).toBe('Needs you');
+  expect(failedTurnHint(live({ status: 'busy' }, { endState: 'failed' }))).toBeNull();
+  expect(sessionLabel(live({ status: 'idle' }, { endState: 'finished' }))).toBe('Waiting');
 });

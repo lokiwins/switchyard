@@ -334,3 +334,20 @@ test('lastReplyText: the last reply in full, Markdown and all, however long and 
   assert.equal(await lastReplyText(file), null);
   await assert.rejects(lastReplyText(join(dir, 'missing.jsonl')));
 });
+
+// An API error Claude Code gave up on is written into the transcript as its own assistant message.
+const apiError = (error) => ({
+  type: 'assistant', isApiErrorMessage: true, error,
+  message: { model: '<synthetic>', content: [{ type: 'text', text: 'API Error: Request rejected (429)' }] },
+});
+
+test('a turn that stopped on an API error ended failed, with the error Claude reported', () => {
+  assert.equal(classifyEnding([user('go'), apiError('rate_limit')]), 'failed');
+  const summary = summarizeTranscript([user('go'), apiError('rate_limit')].map((e) => JSON.stringify(e)));
+  assert.equal(summary.endState, 'failed');
+  assert.equal(summary.endError, 'rate_limit');
+  // Carried on after it: the error is over.
+  const later = summarizeTranscript([user('go'), apiError('server_error'), user('again'), assistant([{ type: 'text', text: 'done' }])].map((e) => JSON.stringify(e)));
+  assert.equal(later.endState, 'finished');
+  assert.equal(later.endError, null);
+});

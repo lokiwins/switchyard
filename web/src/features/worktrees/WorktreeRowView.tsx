@@ -5,7 +5,7 @@ import { OpenMenu } from '../../components/OpenMenu';
 import { ResumeButton } from '../../components/ResumeButton';
 import { endStateOf } from '../../lib/end-states';
 import { shellQuote, shortPath } from '../../lib/paths';
-import { sessionDetail, sessionDot, sessionLabel, sessionTitle, type SessionLike } from '../../lib/session-text';
+import { failedTurnHint, sessionDetail, sessionDot, sessionLabel, sessionTitle, type SessionLike } from '../../lib/session-text';
 import type { Capabilities, LiveSession } from '../../lib/types';
 import { TaskFromWork } from '../panes/TaskFromWork';
 import { SessionControls } from '../agents/controls/SessionControls';
@@ -127,7 +127,7 @@ function InlineSession({ s }: { s: LiveSession }) {
     <div className={LINES}>
       <div className={LINE}>
         <Dot state={sessionDot(s)} />
-        <span className={cx(SMALL, 'shrink-0 whitespace-nowrap')}>{sessionLabel(s)}</span>
+        <span className={cx(SMALL, 'shrink-0 whitespace-nowrap')} title={failedTurnHint(s) ?? undefined}>{sessionLabel(s)}</span>
         <span className={cx(SMALL, STRONG, 'truncate')} title={s.cwd}>{sessionTitle(s)}</span>
       </div>
       <DetailLine session={s} />

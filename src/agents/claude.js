@@ -186,7 +186,7 @@ export function createClaudeProvider({
   function withEvents(sessionId, summary) {
     const record = summary ? sessionEvents.get(sessionId) : null;
     if (!record) return summary;
-    return { ...summary, endState: endStateFrom(record, summary.endState), endError: record.turn === 'failed' ? record.error : null };
+    return { ...summary, endState: endStateFrom(record, summary.endState), endError: record.turn === 'failed' ? record.error : summary.endError ?? null };
   }
 
   async function readRegistryEntry(file) {

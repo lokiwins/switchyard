@@ -21,9 +21,13 @@ const LOCAL_COMMAND = /^<(local-command-stdout|command-name)>/;
  * - stopped: you pressed Esc to interrupt the agent
  * - exited: you ran /exit or /quit
  * - finished: the agent completed its turn
+ * - failed: the turn stopped on an API error Claude Code gave up on (a rate limit, an outage…)
  * - unknown: no conversation found in the transcript (as far back as it's read)
- * @typedef {'interrupted'|'stopped'|'exited'|'finished'|'unknown'} EndState
+ * @typedef {'interrupted'|'stopped'|'exited'|'finished'|'failed'|'unknown'} EndState
  */
+
+// Room for Claude Code's API error codes ("rate_limit", "server_error"…); a longer one is cut.
+const MAX_ERROR_CHARS = 64;
 
 /** Claude Code stores transcripts under projects/<cwd with non-alphanumerics replaced by "-">. */
 export function transcriptDirName(cwd) {
@@ -58,6 +62,8 @@ export function classifyEnding(entries) {
 
   const content = last.message?.content;
   const parts = Array.isArray(content) ? content : [];
+  // Claude Code writes an API error it gave up on (rate limit, overloaded…) as an assistant message of its own.
+  if (last.type === 'assistant' && last.isApiErrorMessage) return 'failed';
   if (last.type === 'assistant') return parts.some((p) => p.type === 'tool_use') ? 'interrupted' : 'finished';
   if (parts.some((p) => p.type === 'tool_result')) return 'interrupted';
 
@@ -68,6 +74,12 @@ export function classifyEnding(entries) {
     return recent.some((t) => EXIT_COMMAND.test(t)) ? 'exited' : 'finished';
   }
   return isHumanPrompt(last) ? 'interrupted' : 'unknown';
+}
+
+/** The API error a failed turn stopped on, as Claude Code recorded it (e.g. "rate_limit"); null when the turn didn't fail. */
+function endErrorOf(entries) {
+  const last = entries.findLast(isConversational);
+  return last?.isApiErrorMessage && typeof last.error === 'string' ? last.error.slice(0, MAX_ERROR_CHARS) : null;
 }
 
 function truncate(text, max) {
@@ -107,6 +119,7 @@ export function summarizeTranscript(lines) {
     agentName: lastOf((e) => e.type === 'agent-name')?.agentName ?? null,
     prLinks: [...new Map(prLinks.map((pr) => [pr.number, pr])).values()],
     endState: classifyEnding(entries),
+    endError: endErrorOf(entries),
     // How full the context was on the last call, as Claude reported it (subagents' own calls left out); null before any.
     contextTokens: contextSize(lastOf((e) => e.type === 'assistant' && !e.isSidechain && e.message?.usage)?.message.usage),
   };
@@ -165,6 +178,7 @@ export async function summarizeFile(file) {
     return {
       ...summary,
       endState: ending?.length ? classifyEnding(ending) : summary.endState,
+      endError: ending?.length ? endErrorOf(ending) : summary.endError,
       lastPrompt: summary.lastPrompt ?? previewPrompt(prompt),
       title: summary.title ?? title?.aiTitle ?? null,
       lastReply: summary.lastReply ?? (reply ? lastReply([reply]) : null),

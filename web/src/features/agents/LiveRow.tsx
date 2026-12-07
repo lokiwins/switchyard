@@ -1,6 +1,6 @@
 import { CopyButton } from '../../components/CopyButton';
 import { shellQuote, shortPath, tmuxPlace } from '../../lib/paths';
-import { answerElsewhere, sessionDetail, sessionDot, sessionLabel, sessionTitle, twinNote } from '../../lib/session-text';
+import { answerElsewhere, failedTurnHint, sessionDetail, sessionDot, sessionLabel, sessionTitle, twinNote } from '../../lib/session-text';
 import type { ReactNode } from 'react';
 import type { Approval, LiveSession, Worktree } from '../../lib/types';
 import { TerminalButton } from '../terminal/TerminalButton';
@@ -40,7 +40,7 @@ export function LiveRow({ session, repoName, worktree, approvals, workers = null
   return (
     <SessionRow
       tone={session.parked ? 'parked' : null}
-      badge={<StatusBadge tone={tone(session)} dot={sessionDot(session)} label={sessionLabel(session)} />}
+      badge={<StatusBadge tone={tone(session)} dot={sessionDot(session)} label={sessionLabel(session)} hint={failedTurnHint(session) ?? undefined} />}
       title={twin ? `${sessionTitle(session)} (${twinNote(session)})` : sessionTitle(session)}
       titleHint={[session.cwd, host && `running in ${host.kind === 'tmux' ? `tmux window ${tmuxPlace(host)}` : host.label}`].filter(Boolean).join(' · ')}
       where={<WhereLabel repoName={repoName} branch={worktree?.branch ?? session.transcript?.gitBranch} path={shortPath(session.cwd)} />}
