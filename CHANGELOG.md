@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/lokiwins/switchyard/compare/v0.6.0...v0.6.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* a running session whose last turn stopped on an API error reads Failed, not Waiting ([#180](https://github.com/lokiwins/switchyard/issues/180)) ([0a958ab](https://github.com/lokiwins/switchyard/commit/0a958abac56754827dc3199555e660fd5a1188f1))
+
 ## [0.6.0](https://github.com/lokiwins/switchyard/compare/v0.5.0...v0.6.0) (2026-12-04)
 
 
