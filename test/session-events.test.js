@@ -44,6 +44,8 @@ test('how a session ended, from its last turn, with the transcript for what the 
   assert.equal(endStateFrom({ turn: 'running' }, 'unknown'), 'interrupted');
   assert.equal(endStateFrom({ turn: 'running' }, 'stopped'), 'stopped');
   assert.equal(endStateFrom({ turn: 'running', ended: 'other' }, 'exited'), 'exited');
+  // The transcript saw the API error the hook didn't get to tell (switchyard wasn't running).
+  assert.equal(endStateFrom({ turn: 'running' }, 'failed'), 'failed');
 });
 
 test('each event moves the session\'s last turn on; a new prompt starts a new one', async () => {

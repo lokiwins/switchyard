@@ -3,6 +3,7 @@
  * on what it's doing or last said (more useful at a glance than your prompt).
  */
 
+import { endStateOf } from './end-states';
 import { tmuxPlace } from './paths';
 import type { Capabilities, Detail, Host, LiveSession, ScreenPrompt, Transcript } from './types';
 
@@ -105,10 +106,22 @@ export function sessionSearchText(session: SessionLike): (string | null | undefi
 
 const STATUS_LABELS: Record<string, string> = { busy: 'Working', idle: 'Waiting' };
 
-/** A live session's state in a word or two: Needs you, Working, Waiting or Parked. */
-export function sessionLabel(session: Pick<LiveSession, 'needsYou' | 'parked' | 'status'>): string {
+type LabelFields = Pick<LiveSession, 'needsYou' | 'parked' | 'status'> & { transcript?: Pick<Transcript, 'endState' | 'endError'> | null };
+
+/** A running session that is waiting because its last turn stopped on an API error (a rate limit, an outage…). */
+const turnFailed = (session: LabelFields): boolean =>
+  session.status === 'idle' && !session.needsYou && !session.parked && session.transcript?.endState === 'failed';
+
+/** A live session's state in a word or two: Needs you, Working, Waiting, Failed or Parked. */
+export function sessionLabel(session: LabelFields): string {
   if (session.needsYou) return 'Needs you';
+  if (turnFailed(session)) return 'Failed';
   return session.parked ? 'Parked' : STATUS_LABELS[session.status] ?? session.status;
+}
+
+/** Why a running session reads Failed, naming the API error when it's known; null when it doesn't. */
+export function failedTurnHint(session: LabelFields): string | null {
+  return turnFailed(session) ? endStateOf({ endState: 'failed', endError: session.transcript?.endError ?? null }).hint : null;
 }
 
 /** The status dot for a live session. */

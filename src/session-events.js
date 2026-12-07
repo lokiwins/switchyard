@@ -79,7 +79,8 @@ export function endStateFrom(record, fromTranscript) {
   if (!record?.turn) return fromTranscript;
   if (record.turn === 'failed') return 'failed';
   if (record.turn === 'finished') return fromTranscript === 'exited' ? 'exited' : 'finished';
-  return fromTranscript === 'stopped' || fromTranscript === 'exited' ? fromTranscript : 'interrupted';
+  // Still running by its hooks: Esc, /exit, or an API error the hook didn't get to tell (the transcript shows each), else cut off.
+  return ['stopped', 'exited', 'failed'].includes(fromTranscript) ? fromTranscript : 'interrupted';
 }
 
 /**
