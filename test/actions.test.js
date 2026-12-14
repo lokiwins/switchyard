@@ -17,7 +17,7 @@ function setup({
   useTmux = false, windows = [], folders = ['/w/old', '/w/feat', '/w/my repo'], screen = '',
   integrated = [], paneShown = false, sessionUp = true, otherPanes = [],
   proc = { pgid: 42, startedAt: Date.parse(PROC_START) }, exitsOn = ['SIGHUP'], limit = { check: async () => {} }, defaultSettings,
-  servers = [],
+  servers = [], outlivesKill = false,
 } = {}) {
   const calls = [];
   let running = alive;
@@ -57,10 +57,11 @@ function setup({
       ...(paneTty ? [[paneTty, { session: 'switchyard', window: '@4', windowName: 'my-repo-fix', pane: '%3' }]] : []),
       ...otherPanes,
     ]),
-    killPane: async (pane) => { calls.push(['kill-pane', pane]); },
+    // Closing Claude's pane ends it, unless it's one that outlives its pane.
+    killPane: async (pane) => { calls.push(['kill-pane', pane]); if (!outlivesKill) running = false; },
     hasWindow: async (session, name) => session === 'switchyard' && windows.includes(name),
     newWindow: async (options) => { calls.push(['new-window', options]); return { window: '@9', pane: '%9' }; },
-    killWindow: async (window) => { calls.push(['kill-window', window]); },
+    killWindow: async (window) => { calls.push(['kill-window', window]); if (!outlivesKill) running = false; },
   };
   const actions = createActionService({
     stateService: { getState: async () => fullState },
@@ -612,6 +613,14 @@ test('End outside tmux follows up with SIGTERM if Claude is still running, and s
   assert.equal((await stubborn.actions.endSession({ sessionId: ID })).ended, true);
   assert.deepEqual(stubborn.calls.filter((c) => c[0] === 'signal').map((c) => c[2]), ['SIGHUP', 'SIGTERM']);
   const stuck = setup({ host: iterm, exitsOn: [] });
+  await rejectsWith(stuck.actions.endSession({ sessionId: ID }), 500);
+});
+
+test('End in tmux hangs Claude up when closing its window left it running, and says so if even that fails', async () => {
+  const stubborn = setup({ host: inTmux, outlivesKill: true });
+  assert.deepEqual(await stubborn.actions.endSession({ sessionId: ID }), { ended: true, window: 'switchyard:my-repo-fix' });
+  assert.deepEqual(stubborn.calls, [['kill-window', '@4'], ['ps', 42], ['signal', -42, 'SIGHUP']]);
+  const stuck = setup({ host: inTmux, outlivesKill: true, exitsOn: [] });
   await rejectsWith(stuck.actions.endSession({ sessionId: ID }), 500);
 });
 

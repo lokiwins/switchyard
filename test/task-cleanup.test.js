@@ -94,6 +94,24 @@ test('a clean, merged worktree is removed without --force, and its merged branch
   assert.equal(calls.some((c) => c.includes('--force')), false);
 });
 
+test('a session running in the worktree that its own list missed is ended too, before it\'s removed', async () => {
+  const state = world();
+  state.liveSessions.push({ sessionId: 'stray', cwd: `${FIX}/api` });
+  const { cleanup, ended, calls } = setup({ state });
+  const result = await cleanup.afterClose(TASK);
+  assert.deepEqual(ended.sort(), ['fix-live', 'stray']);
+  assert.deepEqual(result.removed, [FIX]);
+  assert.ok(calls.includes(`-C ${MAIN} worktree remove ${FIX}`));
+});
+
+test('a worktree a session is still running in is kept, and says why, even when ending it seemed to work', async () => {
+  const { cleanup, calls } = setup({ sessionsAfter: { liveSessions: [{ sessionId: 'fix-live', cwd: FIX }] } });
+  const result = await cleanup.afterClose(TASK);
+  assert.equal(calls.some((c) => c.includes(`worktree remove ${FIX}`)), false);
+  assert.deepEqual(result.removed, []);
+  assert.match(result.errors.join(' '), new RegExp(`Kept ${FIX}: a Claude session is still running in it`));
+});
+
 test('a worktree with uncommitted changes or unmerged commits is left for you to choose, never removed', async () => {
   const { cleanup, calls } = setup();
   const result = await cleanup.afterClose(TASK);
@@ -157,8 +175,10 @@ test('Delete removes the worktree with its changes, keeping the branch', async (
 
 test('Delete is refused for a worktree nobody asked about, or one a session is running in again', async () => {
   const state = world();
-  const { cleanup } = setup({ state, sessionsAfter: { liveSessions: [{ sessionId: 'new', cwd: `${WIP}/src` }] } });
+  const { cleanup } = setup({ state });
   await cleanup.afterClose(TASK);
+  // A session started in it since.
+  state.liveSessions = [{ sessionId: 'new', cwd: `${WIP}/src` }];
   await assert.rejects(cleanup.choose({ path: OTHER, keep: false }), (e) => e.status === 404);
   await assert.rejects(cleanup.choose({ path: WIP, keep: false }), (e) => e.status === 409 && /running/.test(e.message));
   await assert.rejects(cleanup.choose({ path: 42 }), (e) => e.status === 400);
