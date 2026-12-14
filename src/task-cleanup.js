@@ -22,6 +22,9 @@ import { queueWorktreeChanges } from './worktree-changes.js';
 
 const runGit = (args) => run('git', args);
 const isInside = (dir, path) => path === dir || path?.startsWith(`${dir}/`);
+/** The sessions in `sessions` running in `dir` or a folder in it. */
+const runningIn = (sessions = [], dir) => sessions.filter((s) => isInside(dir, s.cwd));
+const uniqueById = (sessions) => [...new Map(sessions.map((s) => [s.sessionId, s])).values()];
 
 export function createTaskCleanup({
   getState, getSessions, endSession, forgetSessions, git = runGit, now = Date.now,
@@ -125,10 +128,16 @@ export function createTaskCleanup({
     result.errors.push(...saved.errors);
 
     for (const { repo, worktree } of worktrees) {
-      const { ended, errors } = await endAll(worktree.agents?.live ?? []);
+      // Every session running in it, from the full list too: git removes a folder a process is still in,
+      // leaving that session running somewhere that's gone, on no task.
+      const { ended, errors } = await endAll(uniqueById([...(worktree.agents?.live ?? []), ...runningIn(state.liveSessions, worktree.path)]));
       result.ended.push(...ended);
       result.errors.push(...errors);
       if (errors.length > 0) continue;
+      if (runningIn((await getSessions()).liveSessions, worktree.path).length > 0) {
+        result.errors.push(`Kept ${worktree.path}: a Claude session is still running in it`);
+        continue;
+      }
       try {
         const outcome = await putAway(task, repo, worktree);
         if (outcome.removed) result.removed.push(outcome.removed);
@@ -159,7 +168,7 @@ export function createTaskCleanup({
       return { kept: path };
     }
     const { liveSessions = [] } = await getSessions();
-    if (liveSessions.some((s) => isInside(path, s.cwd))) throw new ActionError(409, 'A Claude session is running in it again; it was kept');
+    if (runningIn(liveSessions, path).length > 0) throw new ActionError(409, 'A Claude session is running in it again; it was kept');
     try {
       // You chose to delete it with its uncommitted changes; that takes --force.
       await gitIn(choice.mainPath, ['worktree', 'remove', '--force', path]);

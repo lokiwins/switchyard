@@ -329,7 +329,8 @@ export function createActionService({
   /**
    * End a session; it can be resumed from Recently ended. In tmux: close the
    * tmux window its Claude session runs in (only its pane, when you've split
-   * the window, so your other panes stay). Anywhere else: hang Claude up.
+   * the window, so your other panes stay), then make sure Claude went with it,
+   * hanging it up if not. Anywhere else: hang Claude up.
    */
   async function endSession(body) {
     const session = await liveSession(parseSessionId(body));
@@ -341,7 +342,16 @@ export function createActionService({
     const shared = panes.filter((p) => p.window === window).length > 1;
     if (shared) await server.killPane(pane);
     else await server.killWindow(window);
-    return { ended: true, window: `${tmuxSession}:${windowName}` };
+    const ended = { ended: true, window: `${tmuxSession}:${windowName}` };
+    // Its pane is gone, but a Claude that outlives it would still be running (and in its folder) unseen.
+    if (await exitsWithin(session.pid, HANGUP_WAIT_MS)) return ended;
+    try {
+      await hangUp(session);
+    } catch (error) {
+      // It exited between the look and the hang-up.
+      if (!(error instanceof ActionError && error.status === 409)) throw error;
+    }
+    return ended;
   }
 
   // Panes and tabs an answer is being sent to: a second answer would land on whatever the first one brings up.
