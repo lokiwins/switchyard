@@ -64,6 +64,7 @@ export const ACTION_BODIES = {
   '/api/tasks/new': z.strictObject({ repo: text, prompt: text, branch: optionalText, provider: nullableText, base: nullableText }),
   '/api/tasks/trust': z.strictObject({ path: text, trust: flag }),
   '/api/worktrees/cleanup': z.strictObject({ path: text }),
+  '/api/worktrees/leftovers/trash': z.strictObject({ path: text }),
   '/api/terminal/resume': session,
   // Open a shell or an agent in the worktree, or resume one of its sessions.
   '/api/terminal/open': z.strictObject({ path: text, sessionId: optionalText, launch: optionalText }),

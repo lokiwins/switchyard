@@ -1,8 +1,9 @@
-import { readdir, realpath, stat } from 'node:fs/promises';
+import { readdir, realpath } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { mapLimit, run } from './exec.js';
 import { log } from './log.js';
 import { messageOf } from './errors.js';
+import { gitKind } from './worktree-leftovers.js';
 
 const GIT_CONCURRENCY = 8;
 
@@ -64,13 +65,14 @@ export function parseBranchRefs(text) {
   }));
 }
 
+/**
+ * 'main', 'linked', or null: a folder whose .git points at a git entry that's gone is a leftover (see
+ * worktree-leftovers.js), not a repo. One whose .git couldn't be read is asked about anyway, as a linked one.
+ */
 async function gitDirKind(dir) {
-  try {
-    const info = await stat(join(dir, '.git'));
-    return info.isDirectory() ? 'main' : 'linked';
-  } catch {
-    return null;
-  }
+  const kind = await gitKind(dir);
+  if (kind === 'unknown') return 'linked';
+  return kind === 'main' || kind === 'linked' ? kind : null;
 }
 
 async function listCandidateRepos(roots) {

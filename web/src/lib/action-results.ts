@@ -30,6 +30,7 @@ interface ActionResults {
   '/api/terminal/open': Opened;
   '/api/tasks/new': StartResult;
   '/api/worktrees/cleanup': CleanupResult;
+  '/api/worktrees/leftovers/trash': { removed: string; trashedAs: string };
   '/api/hub/ticket/status': ReadTicket;
   '/api/hub/tasks/create': ChangeResult & { title: string };
   '/api/hub/tasks/update': ChangeResult;

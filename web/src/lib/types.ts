@@ -74,6 +74,8 @@ export interface LiveSession {
   resumeCommand?: string;
   /** The Claude Code agent team it leads, if any. */
   team?: AgentTeam | null;
+  /** Its folder was deleted under it (or is only a leftover now, see src/worktree-leftovers.js). */
+  folderGone?: boolean;
 }
 
 export interface EndedSession {

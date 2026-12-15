@@ -7,7 +7,8 @@
  * (GitHub unreachable, a file it couldn't write): the message alone. `fault` is
  * for one it didn't expect (a bug): the whole stack. The same failure again
  * within REPEAT_MS isn't written again (a poll that keeps failing would fill
- * the log); the next time it is, it says how many were left out.
+ * the log); the next time it is, it says how many were left out. `info` notes
+ * something it did on its own, every time.
  */
 
 import { messageOf } from './errors.js';
@@ -46,6 +47,8 @@ export function createLogger({ write = (text) => process.stderr.write(text), now
     warn: (what, error) => emit(what, error, messageOf(error)),
     /** A failure it didn't expect: `what` it was doing, and the error's whole stack. */
     fault: (what, error) => emit(what, error, error instanceof Error ? (error.stack ?? error.message) : String(error)),
+    /** Something switchyard did on its own that you'd want to find later (a folder moved, git entries pruned). */
+    info: (text) => write(`${new Date(now()).toISOString()} [switchyard] ${text}\n`),
   };
 }
 

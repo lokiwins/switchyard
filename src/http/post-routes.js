@@ -70,6 +70,7 @@ export const POST_ROUTES = {
   '/api/tasks/new': ({ tasks }, body) => tasks.startTask(body),
   '/api/tasks/trust': ({ taskStarts }, body) => taskStarts.trust(body),
   '/api/worktrees/cleanup': ({ cleanup }, body) => cleanup.cleanUpWorktree(body),
+  '/api/worktrees/leftovers/trash': ({ leftovers }, body) => leftovers.removeLeftover(body),
   '/api/terminal/resume': ({ actions }, body) => actions.resumeSession(body),
   '/api/terminal/open': ({ actions }, body) => actions.openWorktree(body),
   '/api/hub/tasks/create': createHubTask,
