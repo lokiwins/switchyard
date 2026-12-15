@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.1](https://github.com/lokiwins/switchyard/compare/v0.6.0...v0.6.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* a running session whose last turn stopped on an API error reads Failed, not Waiting ([#180](https://github.com/lokiwins/switchyard/issues/180)) ([0a958ab](https://github.com/lokiwins/switchyard/commit/0a958abac56754827dc3199555e660fd5a1188f1))
+* closing a task never removes a worktree a Claude session is still running in ([#182](https://github.com/lokiwins/switchyard/issues/182)) ([da0250a](https://github.com/lokiwins/switchyard/commit/da0250a05679f68319b3895a3230f8319e5a6f9e))
+* worktrees that came apart are tidied or listed, and sessions in deleted folders are flagged ([#183](https://github.com/lokiwins/switchyard/issues/183)) ([b6b795a](https://github.com/lokiwins/switchyard/commit/b6b795a081840dbb6cb3514bc006abcf381508c6))
+
 ## [0.6.0](https://github.com/lokiwins/switchyard/compare/v0.5.0...v0.6.0) (2026-12-04)
 
 
