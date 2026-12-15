@@ -45,7 +45,7 @@ export function LiveRow({ session, repoName, worktree, approvals, workers = null
       titleHint={[session.cwd, host && `running in ${host.kind === 'tmux' ? `tmux window ${tmuxPlace(host)}` : host.label}`].filter(Boolean).join(' · ')}
       where={<WhereLabel repoName={repoName} branch={worktree?.branch ?? session.transcript?.gitBranch} path={shortPath(session.cwd)} />}
       detail={approvals.length > 0 ? approvalDetail(approvals) : sessionDetail(session)}
-      note={answerElsewhere(session, approvals)}
+      note={session.folderGone ? `Its folder ${shortPath(session.cwd)} was deleted: end it, and resume it elsewhere if it's still wanted` : answerElsewhere(session, approvals)}
       alertsFor={session}
       detailOpen={detailOpen}
       onDetailToggle={() => toggleDetail(session.sessionId)}

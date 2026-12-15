@@ -11,6 +11,7 @@ import { TopBar, TopBarStatus } from '../../components/TopBar';
 import { shortPath } from '../../lib/paths';
 import { useNow } from '../../lib/time';
 import { refreshBoard, STATE_KEY, useBoard } from './api';
+import { Leftovers } from './Leftovers';
 import { RepoSection } from './RepoSection';
 import { useWorktreesUi } from './store';
 import type { OrphanPr, StateData } from './types';
@@ -97,6 +98,7 @@ export function WorktreesPage() {
           <>
             <BoardTiles data={data} />
             <Repos data={data} query={query} />
+            <Leftovers folders={data.leftoverFolders ?? []} sessions={(data.liveSessions ?? []).filter((s) => s.folderGone)} />
             <OrphanPrs prs={data.prsWithoutWorktree} />
           </>
         ) : (

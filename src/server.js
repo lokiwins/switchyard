@@ -46,6 +46,7 @@ import { createTicketDetails } from './ticket-details.js';
 import { createGithubIssues } from './github-issues.js';
 import { createTaskSources } from './task-sources.js';
 import { createCleanupService } from './cleanup.js';
+import { createLeftoverService } from './worktree-leftovers.js';
 import { createLiveTerminals } from './live-terminal.js';
 import { canReadScreen, createTerminal } from './terminal.js';
 import { createTmux, ownSocket } from './tmux.js';
@@ -199,6 +200,7 @@ async function main() {
   const liveTerminals = createLiveTerminals({ actions, tmux });
   // The full state: Clean up needs PR data, which the sessions view leaves out.
   const cleanup = createCleanupService({ stateService });
+  const leftovers = createLeftoverService({ stateService, config });
   const capabilities = { terminal: terminal.app, editorScheme: config.settings.editor.urlScheme, tmux: tmuxInstalled };
   const approvals = createApprovalBroker({
     onChange: () => {
@@ -310,7 +312,7 @@ async function main() {
   });
   const sessionGraphs = createSessionGraphs({ claudeDir: config.claudeDir, home: homedir() });
   const services = {
-    sessionGraphs, sessionRemoval, taskCleanup, checks, stateService, prService, actions, tasks, taskStarts, taskTools, taskHub, taskSources, hubStarter, ticketDetails, githubIssues, liveTerminals, cleanup, approvals, hookInstalled, capabilities, settingsService, mcpEndpoint, reviews, prReviews, sessionEvents, teamEvents, port: config.port,
+    sessionGraphs, sessionRemoval, taskCleanup, checks, stateService, prService, actions, tasks, taskStarts, taskTools, taskHub, taskSources, hubStarter, ticketDetails, githubIssues, liveTerminals, cleanup, leftovers, approvals, hookInstalled, capabilities, settingsService, mcpEndpoint, reviews, prReviews, sessionEvents, teamEvents, port: config.port,
     // The files a lead's or worker's Claude starts with, removed when their task closes (see task-files.js).
     taskFiles: [leadAccess.files, workerLaunch.files],
     leadConfigs: () => leadAccess.configPaths(),

@@ -1,5 +1,5 @@
-import { watch as fsWatch } from 'node:fs';
-import { mapLimit } from './exec.js';
+import { existsSync, watch as fsWatch } from 'node:fs';
+import { mapLimit, run } from './exec.js';
 import { discoverRepos, getRemoteUrl, listWorktrees } from './git.js';
 import { fetchBranchPrs, fetchPrDetails, parseGithubRemote, searchPrLists } from './github.js';
 import { DEFAULT_SETTINGS } from './settings.js';
@@ -8,6 +8,8 @@ import { createStatusTracker } from './status-tracker.js';
 import { sessionAlerts } from './stuck.js';
 import { log } from './log.js';
 import { messageOf } from './errors.js';
+import { findLeftovers, pruneMissing } from './worktree-leftovers.js';
+import { queueWorktreeChanges } from './worktree-changes.js';
 
 // git status only runs where files changed (see status-tracker.js) and GitHub data refreshes
 // in the background on its own TTLs, so a full rebuild is cheap enough to do every few seconds.
@@ -120,6 +122,9 @@ function latestOf(...timestamps) {
  *   (fs.watch, not recursive), so a repo added or removed there is found without a periodic look.
  * @param {() => number} [deps.now] The clock, for how recently a root folder changed and when a view was made.
  * @param {() => Promise<Map<string, number>>} [deps.hiddenSessions] Ended sessions deleted from the lists, with when each ended.
+ * @param {(dir: string, args: string[]) => Promise<string>} [deps.git] Runs git in `dir`: here, only to prune entries whose folder is gone.
+ * @param {typeof findLeftovers} [deps.leftovers] Finds the worktree folders git no longer knows (see worktree-leftovers.js).
+ * @param {(path: string) => boolean} [deps.folderExists]
  */
 export function createStateService({
   config, agents, cache,
@@ -129,8 +134,12 @@ export function createStateService({
   watchRoot = (dir, listener) => fsWatch(dir, { persistent: false }, listener),
   now = Date.now,
   hiddenSessions = async () => new Map(),
+  git = (dir, args) => run('git', ['-C', dir, ...args]),
+  leftovers = findLeftovers,
+  folderExists = existsSync,
 }) {
   const settings = config.settings ?? DEFAULT_SETTINGS;
+  const gitIn = queueWorktreeChanges(git);
 
   /**
    * A cached GitHub read. With `github` off (the local view) it never calls
@@ -272,9 +281,26 @@ export function createStateService({
 
   /** The repos under the roots, with each one's origin URL; both change rarely, so they're cached together. */
   async function discoverWithRemotes() {
-    const discovered = await discoverRepos(config.roots);
+    const discovered = await withoutMissingEntries(await discoverRepos(config.roots));
     const remotes = await mapLimit(discovered.repos, REPO_CONCURRENCY, (repo) => getRemoteUrl(repo.mainPath));
-    return { ...discovered, remotes };
+    return { ...discovered, remotes, leftovers: await findLeftoversIn(discovered.repos) };
+  }
+
+  /** The worktree folders git no longer knows (see worktree-leftovers.js); none, if looking fails. */
+  function findLeftoversIn(repos) {
+    return leftovers(config.roots, repos).catch((error) => {
+      log.warn('looking for leftover worktree folders', error);
+      return [];
+    });
+  }
+
+  /** The repos with git's entries for folders that are gone pruned (see worktree-leftovers.js), and those repos' lists read again. */
+  async function withoutMissingEntries(discovered) {
+    const pruned = new Set(await pruneMissing(discovered.repos, gitIn));
+    if (pruned.size === 0) return discovered;
+    const repos = await mapLimit(discovered.repos, REPO_CONCURRENCY, async (repo) => (
+      pruned.has(repo.mainPath) ? { ...repo, worktrees: await listWorktrees(repo.mainPath).catch(() => repo.worktrees) } : repo));
+    return { ...discovered, repos };
   }
 
   const rootWatchers = new Map(); // root folder -> FSWatcher
@@ -342,10 +368,14 @@ export function createStateService({
       try {
         const fresh = new Map(await mapLimit(changed, REPO_CONCURRENCY, async (path) => (
           [path, { worktrees: await listWorktrees(path), remote: await getRemoteUrl(path) }])));
-        return {
+        const updated = await withoutMissingEntries({
           ...base,
           repos: base.repos.map((repo) => (fresh.has(repo.mainPath) ? { ...repo, worktrees: fresh.get(repo.mainPath).worktrees } : repo)),
+        });
+        return {
+          ...updated,
           remotes: base.repos.map((repo, i) => (fresh.has(repo.mainPath) ? fresh.get(repo.mainPath).remote : base.remotes[i])),
+          leftovers: await findLeftoversIn(updated.repos),
         };
       } catch (error) {
         log.warn('refreshing the changed repos (looking for every repo instead)', error);
@@ -370,8 +400,15 @@ export function createStateService({
     const worktreePaths = discovered.repos.flatMap((r) => r.worktrees.map((w) => w.path));
     const startedAt = Date.now();
     // Each with its alerts (see stuck.js): when it would count as stuck, and whether its context is too full.
+    const leftoverFolders = discovered.leftovers ?? [];
     const liveSessions = (await agents.liveSessions())
-      .map((s) => ({ ...s, parked: isParked(s, startedAt, settings.agents.parkedAfterMs), ...sessionAlerts(s, settings.agents) }));
+      .map((s) => ({
+        ...s,
+        parked: isParked(s, startedAt, settings.agents.parkedAfterMs),
+        ...sessionAlerts(s, settings.agents),
+        // Its folder was deleted under it (or is only a leftover now): it can't do any more work there.
+        folderGone: !folderExists(s.cwd) || leftoverFolders.some((l) => s.cwd === l.path || s.cwd.startsWith(`${l.path}/`)),
+      }));
     const { byWorktree, unmatched } = groupSessions(liveSessions, worktreePaths);
     // Sessions you deleted from the lists stay off them; their transcripts are still there to resume.
     const hidden = await hiddenSessions();
@@ -408,6 +445,7 @@ export function createStateService({
       })),
       endedHistoryDays: Math.round((settings.agents.endedHistoryMs / DAY_MS) * 10) / 10,
       prsWithoutWorktree: myOpenPrs.filter((pr) => !matchedPrUrls.has(pr.url)),
+      leftoverFolders,
       errors: [...new Map(errors.map((e) => [e.message, e])).values()],
     };
   }

@@ -53,11 +53,17 @@ export interface RepoGroup { name: string; mainPath: string; github?: string | n
 
 export interface OrphanPr { url: string; number: number; title: string; isDraft?: boolean; updatedAt: string; repository: { nameWithOwner: string } }
 
+/** A folder git no longer knows, named like a repo's worktrees (see src/worktree-leftovers.js). */
+export interface LeftoverFolder { path: string; repo: string; mainPath: string; reason: 'no-git' | 'broken-git'; modifiedAt: number | null }
+
 export interface StateData {
   generatedAt: number;
   roots: string[];
   repos: RepoGroup[];
   prsWithoutWorktree: OrphanPr[];
+  leftoverFolders?: LeftoverFolder[];
+  /** Every running session; those with `folderGone` are listed with the leftovers. */
+  liveSessions?: LiveSession[];
   errors: { source: string; message: string }[];
   capabilities: Capabilities;
   nav?: Nav;
